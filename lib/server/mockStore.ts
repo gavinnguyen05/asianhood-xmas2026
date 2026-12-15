@@ -1,0 +1,135 @@
+import "server-only";
+// Local development stand-in for Supabase, used only when MOCK_BACKEND=1 under
+// `next dev`. Data lives in ./.mock-data (git-ignored). Never used in production.
+import fs from "node:fs";
+import path from "node:path";
+import type { ParticipantRecord, Settings, Store } from "./types";
+
+type Db = {
+  settings: Settings;
+  participants: (Omit<ParticipantRecord, "hasPortrait"> & { idempotencyKey: string; portraitPath: string | null })[];
+};
+
+const dir = path.join(process.cwd(), ".mock-data");
+const file = path.join(dir, "db.json");
+
+function load(): Db {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) as Db;
+  } catch {
+    return {
+      settings: {
+        registrationOpen: true,
+        finalDate: null,
+        finalTime: null,
+        location: null,
+        instructions: null,
+        published: false,
+      },
+      participants: [],
+    };
+  }
+}
+
+function save(db: Db) {
+  fs.mkdirSync(path.join(dir, "portraits"), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(db, null, 2));
+}
+
+const delay = () => new Promise((r) => setTimeout(r, 150));
+
+export const mockStore: Store = {
+  async getSettings() {
+    return load().settings;
+  },
+  async updateSettings(patch) {
+    const db = load();
+    db.settings = { ...db.settings, ...patch };
+    save(db);
+    return db.settings;
+  },
+  async findByIdempotencyKey(key) {
+    return load().participants.find((p) => p.idempotencyKey === key)?.id ?? null;
+  },
+  async register(reg, portrait) {
+    await delay();
+    const db = load();
+    const existing = db.participants.find((p) => p.idempotencyKey === reg.idempotencyKey);
+    if (existing) return { id: existing.id, created: false };
+    const id = crypto.randomUUID();
+    let portraitPath: string | null = null;
+    if (portrait) {
+      portraitPath = `${id}.png`;
+      fs.mkdirSync(path.join(dir, "portraits"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "portraits", portraitPath), portrait);
+    }
+    db.participants.push({
+      id,
+      idempotencyKey: reg.idempotencyKey,
+      name: reg.name,
+      secretSanta: reg.secretSanta,
+      availabilityNote: reg.availabilityNote,
+      notes: reg.notes,
+      portraitPath,
+      createdAt: new Date().toISOString(),
+      wishlist: reg.wishlist,
+      availability: reg.availability,
+    });
+    save(db);
+    return { id, created: true };
+  },
+  async listParticipants() {
+    return load().participants.map(({ idempotencyKey: _k, portraitPath, ...p }) => ({ ...p, hasPortrait: !!portraitPath }));
+  },
+  async listNames() {
+    return load().participants.map((p) => p.name);
+  },
+  async editOwn(id, reg, portrait) {
+    await delay();
+    const db = load();
+    const p = db.participants.find((x) => x.id === id && x.idempotencyKey === reg.idempotencyKey);
+    if (!p) return false;
+    const file = path.join(dir, "portraits", `${id}.png`);
+    if (reg.secretSanta && portrait) {
+      fs.mkdirSync(path.join(dir, "portraits"), { recursive: true });
+      fs.writeFileSync(file, portrait);
+      p.portraitPath = `${id}.png`;
+    } else if (!reg.secretSanta) {
+      fs.rmSync(file, { force: true });
+      p.portraitPath = null;
+    }
+    Object.assign(p, {
+      name: reg.name,
+      secretSanta: reg.secretSanta,
+      availabilityNote: reg.availabilityNote,
+      notes: reg.notes,
+      wishlist: reg.wishlist,
+      availability: reg.availability,
+    });
+    save(db);
+    return true;
+  },
+  async updateParticipant(id, edit) {
+    const db = load();
+    const p = db.participants.find((x) => x.id === id);
+    if (!p) return false;
+    Object.assign(p, edit);
+    save(db);
+    return true;
+  },
+  async deleteParticipant(id) {
+    const db = load();
+    const p = db.participants.find((x) => x.id === id);
+    if (!p) return false;
+    db.participants = db.participants.filter((x) => x.id !== id);
+    if (p.portraitPath) fs.rmSync(path.join(dir, "portraits", p.portraitPath), { force: true });
+    save(db);
+    return true;
+  },
+  async portraitUrl(id) {
+    const p = load().participants.find((x) => x.id === id);
+    if (!p?.portraitPath) return null;
+    const bytes = fs.readFileSync(path.join(dir, "portraits", p.portraitPath));
+    return `data:image/png;base64,${bytes.toString("base64")}`;
+  },
+};

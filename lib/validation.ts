@@ -1,0 +1,239 @@
+// Server-side validation (also used by the browser for early feedback).
+import { isSelectableDay } from "./days";
+
+export const LIMITS = {
+  name: 80,
+  availabilityNote: 500,
+  notes: 1000,
+  wishlistItems: 5,
+  minWishlistItems: 3,
+  itemName: 120,
+  itemUrl: 500,
+  maxPrice: 10000,
+  location: 200,
+  time: 60,
+  instructions: 2000,
+  portraitBytes: 2 * 1024 * 1024,
+  portraitMaxSide: 2048,
+} as const;
+
+export type WishlistItem = { name: string; url: string | null; price: number | null };
+
+export type Registration = {
+  idempotencyKey: string;
+  name: string;
+  availability: string[];
+  secretSanta: boolean;
+  wishlist: WishlistItem[];
+  availabilityNote: string | null;
+  notes: string | null;
+};
+
+export type Result<T> = { ok: true; value: T } | { ok: false; errors: string[] };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(s: unknown): s is string {
+  return typeof s === "string" && UUID_RE.test(s);
+}
+
+/** Trim, collapse control characters, enforce length. Returns null for empty. */
+export function cleanText(v: unknown, max: number, field: string, errors: string[], multiline = true): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string") {
+    errors.push(`${field} must be text.`);
+    return null;
+  }
+  // strip control chars except newline/tab in multiline fields
+  const stripped = multiline
+    ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    : v.replace(/[\u0000-\u001F\u007F]/g, " ");
+  const t = stripped.trim();
+  if (t.length === 0) return null;
+  if (t.length > max) {
+    errors.push(`${field} is too long (max ${max} characters).`);
+    return null;
+  }
+  return t;
+}
+
+/** Only http and https URLs. Returns the normalized URL or null if invalid. */
+export function normalizeUrl(input: string): string | null {
+  const s = input.trim();
+  if (!s || s.length > LIMITS.itemUrl) return null;
+  // allow "example.com/thing" by assuming https, but never other schemes
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(s);
+  const candidate = hasScheme ? s : `https://${s}`;
+  let u: URL;
+  try {
+    u = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (!u.hostname || !u.hostname.includes(".")) return null;
+  if (u.username || u.password) return null;
+  return u.toString();
+}
+
+/** Price as dollars with up to 2 decimals, 0..maxPrice. Accepts "12", "12.5", "$12.50". */
+export function parsePrice(v: unknown): number | null | undefined {
+  if (v === undefined || v === null || v === "") return null;
+  const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim().replace(/^\$/, "") : null;
+  if (s === null || s === "") return s === "" ? null : undefined;
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(s)) return undefined;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0 || n > LIMITS.maxPrice) return undefined;
+  return Math.round(n * 100) / 100;
+}
+
+export function validateWishlist(raw: unknown, errors: string[]): WishlistItem[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push("Wishlist must be a list.");
+    return [];
+  }
+  if (raw.length > LIMITS.wishlistItems) {
+    errors.push(`Wishlist can have at most ${LIMITS.wishlistItems} items.`);
+    return [];
+  }
+  const out: WishlistItem[] = [];
+  raw.forEach((item, i) => {
+    const n = i + 1;
+    if (typeof item !== "object" || item === null) {
+      errors.push(`Wishlist item ${n} is invalid.`);
+      return;
+    }
+    const it = item as Record<string, unknown>;
+    const name = cleanText(it.name, LIMITS.itemName, `Wishlist item ${n} name`, errors, false);
+    if (!name) {
+      if (!errors.some((e) => e.startsWith(`Wishlist item ${n} name`))) errors.push(`Wishlist item ${n} needs a name.`);
+      return;
+    }
+    let url: string | null = null;
+    if (it.url !== undefined && it.url !== null && String(it.url).trim() !== "") {
+      if (typeof it.url !== "string") {
+        errors.push(`Wishlist item ${n} link is invalid.`);
+        return;
+      }
+      url = normalizeUrl(it.url);
+      if (!url) {
+        errors.push(`Wishlist item ${n} link must be an http(s) web address.`);
+        return;
+      }
+    }
+    const price = parsePrice(it.price);
+    if (price === undefined) {
+      errors.push(`Wishlist item ${n} price must be a dollar amount.`);
+      return;
+    }
+    out.push({ name, url, price });
+  });
+  return out;
+}
+
+export function validateAvailability(raw: unknown, errors: string[]): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    errors.push("Availability must be a list.");
+    return [];
+  }
+  if (raw.length > 100) {
+    errors.push("Too many days.");
+    return [];
+  }
+  for (const d of raw) {
+    if (!isSelectableDay(d)) {
+      errors.push("Availability contains a day that can't be picked.");
+      return [];
+    }
+  }
+  return [...new Set(raw as string[])].sort();
+}
+
+export function validateRegistration(input: unknown): Result<Registration> {
+  const errors: string[] = [];
+  if (typeof input !== "object" || input === null) return { ok: false, errors: ["Invalid request."] };
+  const b = input as Record<string, unknown>;
+
+  if (!isUuid(b.idempotencyKey)) errors.push("Missing submission key.");
+  const name = cleanText(b.name, LIMITS.name, "Name", errors, false);
+  if (!name && !errors.some((e) => e.startsWith("Name"))) errors.push("Name is required.");
+
+  const availability = validateAvailability(b.availability, errors);
+
+  if (typeof b.secretSanta !== "boolean") errors.push("Secret Santa answer is required.");
+  const secretSanta = b.secretSanta === true;
+
+  // The wishlist only applies to people in the Secret Santa.
+  let wishlist: WishlistItem[] = [];
+  if (secretSanta) {
+    const before = errors.length;
+    wishlist = validateWishlist(b.wishlist, errors);
+    if (errors.length === before && wishlist.length < LIMITS.minWishlistItems) {
+      errors.push(`Please enter at least ${LIMITS.minWishlistItems} wishlist items.`);
+    }
+  }
+  const availabilityNote = cleanText(b.availabilityNote, LIMITS.availabilityNote, "Schedule note", errors);
+  const notes = cleanText(b.notes, LIMITS.notes, "Concerns", errors);
+
+  if (errors.length) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      idempotencyKey: (b.idempotencyKey as string).toLowerCase(),
+      name: name!,
+      availability,
+      secretSanta,
+      wishlist,
+      availabilityNote,
+      notes,
+    },
+  };
+}
+
+/** Checks PNG signature, IHDR, dimensions and size. */
+export function validatePng(bytes: Uint8Array): Result<{ width: number; height: number }> {
+  if (bytes.length === 0) return { ok: false, errors: ["The drawing is empty."] };
+  if (bytes.length > LIMITS.portraitBytes) return { ok: false, errors: ["The drawing file is too large."] };
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 33 || !sig.every((b, i) => bytes[i] === b)) {
+    return { ok: false, errors: ["The drawing must be a PNG image."] };
+  }
+  const chunkType = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+  if (chunkType !== "IHDR") return { ok: false, errors: ["The drawing must be a PNG image."] };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  if (width < 16 || height < 16 || width > LIMITS.portraitMaxSide || height > LIMITS.portraitMaxSide) {
+    return { ok: false, errors: ["The drawing has an unexpected size."] };
+  }
+  return { ok: true, value: { width, height } };
+}
+
+export type EventDetails = {
+  finalDate: string | null; // YYYY-MM-DD
+  finalTime: string | null; // free text, e.g. "6pm"
+  location: string | null;
+  instructions: string | null;
+  published: boolean;
+};
+
+export function validateEventDetails(input: unknown): Result<EventDetails> {
+  const errors: string[] = [];
+  if (typeof input !== "object" || input === null) return { ok: false, errors: ["Invalid request."] };
+  const b = input as Record<string, unknown>;
+  let finalDate: string | null = null;
+  if (b.finalDate !== undefined && b.finalDate !== null && b.finalDate !== "") {
+    if (typeof b.finalDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.finalDate) || Number.isNaN(Date.parse(b.finalDate))) {
+      errors.push("Date must be a valid date.");
+    } else finalDate = b.finalDate;
+  }
+  const finalTime = cleanText(b.finalTime, LIMITS.time, "Time", errors, false);
+  const location = cleanText(b.location, LIMITS.location, "Location", errors, false);
+  const instructions = cleanText(b.instructions, LIMITS.instructions, "Instructions", errors);
+  if (typeof b.published !== "boolean") errors.push("Published must be true or false.");
+  if (b.published === true && !finalDate) errors.push("Set a date before publishing.");
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, value: { finalDate, finalTime, location, instructions, published: b.published === true } };
+}
