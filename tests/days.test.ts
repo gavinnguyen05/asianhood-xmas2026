@@ -8,9 +8,10 @@ describe("days", () => {
     expect(d.at(-1)).toBe("2027-01-03");
     expect(d).toHaveLength(17);
   });
-  it("excludes the holidays from picking", () => {
-    expect(selectableDays()).toHaveLength(15);
+  it("excludes Christmas, New Year's Eve and New Year's Day from picking", () => {
+    expect(selectableDays()).toHaveLength(14);
     expect(isSelectableDay("2026-12-25")).toBe(false);
+    expect(isSelectableDay("2026-12-31")).toBe(false);
     expect(isSelectableDay("2027-01-01")).toBe(false);
     expect(isSelectableDay("2026-12-24")).toBe(true);
   });
@@ -23,11 +24,14 @@ describe("days", () => {
     expect(dateLabel("2026-12-18")).toEqual({ weekday: "Fri", month: "Dec", day: 18 });
     expect(dateLabel("2027-01-03").weekday).toBe("Sun");
   });
-  it("lays out full calendar weeks starting Sunday", () => {
+  it("lays out three full calendar weeks starting Monday", () => {
     const w = calendarWeeks();
+    expect(w).toHaveLength(3);
     expect(w.every((r) => r.length === 7)).toBe(true);
-    expect(w[0].slice(0, 5)).toEqual([null, null, null, null, null]);
-    expect(w[0][5]).toBe("2026-12-18");
+    expect(w[0].slice(0, 4)).toEqual([null, null, null, null]); // Mon-Thu before Fri Dec 18
+    expect(w[0][4]).toBe("2026-12-18");
+    expect(w[0][6]).toBe("2026-12-20"); // Sunday
+    expect(w[2]).toEqual(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"]);
     expect(w.flat().filter(Boolean)).toHaveLength(17);
   });
 });

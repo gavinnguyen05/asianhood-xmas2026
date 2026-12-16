@@ -20,7 +20,7 @@ import {
 } from "@/lib/draft";
 import { exportPng, hasInk } from "@/lib/drawing";
 import { dataUrlToBlob } from "@/lib/photo";
-import { FIXED_TIME_LABEL } from "@/lib/days";
+import { selectableDays } from "@/lib/days";
 import { FOOD_OPTIONS, isFoodPreference, LIMITS, normalizeUrl, parsePrice } from "@/lib/validation";
 
 type StepId = "name" | "availability" | "santa" | "wishlist" | "draw" | "info";
@@ -43,7 +43,6 @@ export default function RegisterForm() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<Me | null>(null);
   const [interrupted, setInterrupted] = useState(false);
-  const [touch, setTouch] = useState<boolean | null>(null);
   const submitLock = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -60,12 +59,6 @@ export default function RegisterForm() {
       d.submitting = false;
     }
     setDraft(d);
-    // the tap hint is only shown on touch screens
-    const mq = window.matchMedia("(pointer: coarse)");
-    setTouch(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setTouch(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
   }, []);
 
   // Persist the draft (debounced).
@@ -322,22 +315,26 @@ export default function RegisterForm() {
       {stepId === "availability" ? (
         <div>
           <p className="lead">
-            Select the days you&apos;re free <strong>{FIXED_TIME_LABEL}</strong>
-            {touch ? (
-              <>
-                <br />
-                Tap a day to select it. Tap again to undo.
-              </>
-            ) : null}
+            Select the days you&apos;re free <strong>after 7 PM</strong>.
           </p>
           <DayPicker mode="select" value={draft.availability} onChange={(availability) => set({ availability })} />
-          <div className="spread" style={{ marginTop: 12 }}>
-            <span className="hint" style={{ margin: 0 }}>
+          <div className="cal-actions">
+            <span className="cal-count" aria-live="polite">
               {draft.availability.length} {draft.availability.length === 1 ? "day" : "days"} selected
             </span>
-            <button type="button" className="btn btn-small" onClick={() => set({ availability: [] })} disabled={!draft.availability.length}>
-              Clear
-            </button>
+            <span className="cal-buttons">
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => set({ availability: selectableDays() })}
+                disabled={draft.availability.length === selectableDays().length}
+              >
+                Select all
+              </button>
+              <button type="button" className="btn btn-small" onClick={() => set({ availability: [] })} disabled={!draft.availability.length}>
+                Clear all
+              </button>
+            </span>
           </div>
           <div className="field schedule-note">
             <label htmlFor="availabilityNote">

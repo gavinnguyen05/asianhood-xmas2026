@@ -5,7 +5,7 @@ export const EVENT_TIMEZONE = "America/Los_Angeles";
 export const FIXED_TIME_LABEL = "after 7:00 PM";
 export const RANGE_START = "2026-12-18";
 export const RANGE_END = "2027-01-03";
-export const DISABLED_DATES = ["2026-12-25", "2027-01-01"] as const;
+export const DISABLED_DATES = ["2026-12-25", "2026-12-31", "2027-01-01"] as const;
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -72,13 +72,13 @@ export function longDateLabel(date: string): string {
 }
 
 /**
- * The range laid out as calendar weeks (Sunday first). Cells outside the
+ * The range laid out as calendar weeks (Monday first). Cells outside the
  * range are null so the grid lines up under the weekday headers.
  */
 export function calendarWeeks(): (string | null)[][] {
   const dates = listDates();
   const weeks: (string | null)[][] = [];
-  let week: (string | null)[] = Array(weekdayIndex(dates[0])).fill(null);
+  let week: (string | null)[] = Array((weekdayIndex(dates[0]) + 6) % 7).fill(null);
   for (const d of dates) {
     week.push(d);
     if (week.length === 7) {

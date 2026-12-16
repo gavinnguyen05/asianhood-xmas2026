@@ -20,7 +20,7 @@ type HeatProps = {
 
 type Props = SelectProps | HeatProps;
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WEEKS = calendarWeeks();
 
 function heatClass(count: number, max: number) {
@@ -83,84 +83,103 @@ export default function DayPicker(props: Props) {
   };
 
   return (
-    <div className={`days days-${props.mode}`} role="group" aria-label={props.mode === "select" ? "Days you're free" : "Availability by day"}>
-      {WEEKDAYS.map((w) => (
-        <div key={w} className="days-head" aria-hidden="true">
-          {w}
-        </div>
-      ))}
-      {WEEKS.flat().map((date, i) => {
-        if (!date) return <div key={`empty-${i}`} className="day-empty" aria-hidden="true" />;
-        const l = dateLabel(date);
-        const off = isDisabledDate(date);
-        const label = (
-          <>
-            <span className="day-wd" aria-hidden="true">
-              {l.weekday}
-            </span>
-            <span className="day-month">{l.month}</span>
-            <span className="day-num">{l.day}</span>
-          </>
-        );
-
-        if (off) {
-          return (
-            <div key={date} className="day day-off" aria-label={`${longDateLabel(date)}, not available`} role="img">
-              {label}
-              <span className="day-note">off</span>
-            </div>
+    <div className={`cal cal-${props.mode}`}>
+      <p className="cal-title" aria-hidden="true">
+        December 2026 <span className="cal-title-sep">–</span> January 2027
+      </p>
+      <div
+        className={`days days-${props.mode}`}
+        role="group"
+        aria-label={props.mode === "select" ? "Days you're free, December 2026 to January 2027" : "Availability by day"}
+      >
+        {WEEKDAYS.map((w) => (
+          <div key={w} className="days-head" aria-hidden="true">
+            {w}
+          </div>
+        ))}
+        {WEEKS.flat().map((date, i) => {
+          if (!date) return <div key={`empty-${i}`} className="day-empty" aria-hidden="true" />;
+          const l = dateLabel(date);
+          const off = isDisabledDate(date);
+          // only the first of a month is labelled, so the Dec -> Jan change is clear
+          const label = (
+            <>
+              {l.day === 1 ? <span className="day-month">{l.month}</span> : null}
+              <span className="day-num">{l.day}</span>
+            </>
           );
-        }
 
-        if (props.mode === "select") {
-          const on = selected!.has(date);
+          if (off) {
+            return (
+              <div key={date} className="day day-off" aria-label={`${longDateLabel(date)}, not available`} role="img">
+                {label}
+              </div>
+            );
+          }
+
+          if (props.mode === "select") {
+            const on = selected!.has(date);
+            return (
+              <button
+                key={date}
+                type="button"
+                className={`day${on ? " day-on" : ""}`}
+                aria-pressed={on}
+                data-date={date}
+                aria-label={longDateLabel(date)}
+                onPointerDown={(e) => {
+                  if (e.pointerType !== "mouse" || e.button !== 0) return;
+                  e.preventDefault();
+                  paint.current = { start: date, current: "", adding: !on, base: props.value };
+                  suppressClick.current = true;
+                  paintTo(date);
+                }}
+                onClick={() => {
+                  // mouse presses were handled on pointerdown; this covers taps and keyboard
+                  if (suppressClick.current) {
+                    suppressClick.current = false;
+                    return;
+                  }
+                  toggle(date);
+                }}
+              >
+                {label}
+              </button>
+            );
+          }
+
+          const n = props.counts.get(date) ?? 0;
+          const cls = ["day", heatClass(n, props.max)];
+          if (props.best.has(date)) cls.push("day-best");
+          if (props.picked === date) cls.push("day-picked");
           return (
             <button
               key={date}
               type="button"
-              className={`day${on ? " day-on" : ""}`}
-              aria-pressed={on}
-              data-date={date}
-              aria-label={longDateLabel(date)}
-              onPointerDown={(e) => {
-                if (e.pointerType !== "mouse" || e.button !== 0) return;
-                e.preventDefault();
-                paint.current = { start: date, current: "", adding: !on, base: props.value };
-                suppressClick.current = true;
-                paintTo(date);
-              }}
-              onClick={() => {
-                // mouse presses were handled on pointerdown; this covers taps and keyboard
-                if (suppressClick.current) {
-                  suppressClick.current = false;
-                  return;
-                }
-                toggle(date);
-              }}
+              className={cls.join(" ")}
+              aria-label={`${longDateLabel(date)}, ${n} free`}
+              aria-pressed={props.picked === date}
+              onClick={() => props.onPick(date)}
             >
               {label}
+              <span className="day-count">{n}</span>
             </button>
           );
-        }
-
-        const n = props.counts.get(date) ?? 0;
-        const cls = ["day", heatClass(n, props.max)];
-        if (props.best.has(date)) cls.push("day-best");
-        if (props.picked === date) cls.push("day-picked");
-        return (
-          <button
-            key={date}
-            type="button"
-            className={cls.join(" ")}
-            aria-label={`${longDateLabel(date)}, ${n} free`}
-            aria-pressed={props.picked === date}
-            onClick={() => props.onPick(date)}
-          >
-            {label}
-            <span className="day-count">{n}</span>
-          </button>
-        );
-      })}
+        })}
+      </div>
+      {props.mode === "select" ? (
+        <ul className="cal-legend" aria-hidden="true">
+          <li>
+            <span className="swatch" /> Available
+          </li>
+          <li>
+            <span className="swatch swatch-on" /> Selected
+          </li>
+          <li>
+            <span className="swatch swatch-off" /> Unavailable
+          </li>
+        </ul>
+      ) : null}
     </div>
   );
 }

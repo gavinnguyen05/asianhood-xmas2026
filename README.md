@@ -30,7 +30,7 @@ Security model:
 - RLS is on for every table with **no policies**, and table privileges are revoked from `anon` and `authenticated`. The browser's anon key can't read or write any data.
 - The `portraits` bucket is private (PNG only, 2 MB). A restrictive storage policy keeps clients out even if someone adds a broad policy later. The organizer sees a drawing through a 60-second signed URL, only when clicking "Show drawing".
 - Organizer endpoints verify the Supabase access token on the server and check the email against `ORGANIZER_EMAILS`. If that variable is empty, nobody gets in.
-- The server re-validates everything: name and text lengths, days within Dec 18 to Jan 3 (Dec 25 and Jan 1 are always refused), at least 3 wishlist items for Secret Santa, http(s)-only wishlist links, price format, PNG signature, dimensions and size, and for wishlist photos the JPEG signature, dimensions (up to 2048px) and size (up to 400 KB). The browser shrinks photos to 800px before sending; they're stored in the private `wishlist-photos` bucket as `<participant id>/<random id>.jpg`, and the row stores only that path.
+- The server re-validates everything: name and text lengths, days within Dec 18 to Jan 3 (Dec 25, Dec 31 and Jan 1 are always refused), at least 3 wishlist items for Secret Santa, http(s)-only wishlist links, price format, PNG signature, dimensions and size, and for wishlist photos the JPEG signature, dimensions (up to 2048px) and size (up to 400 KB). The browser shrinks photos to 800px before sending; they're stored in the private `wishlist-photos` bucket as `<participant id>/<random id>.jpg`, and the row stores only that path.
 - Duplicate submissions: each draft has an idempotency key. A retried or double-clicked submit returns the existing registration instead of creating a second one. Two people with the same name are still two people.
 - Availability totals are never stored. The heatmap counts the stored day rows.
 - The time is fixed: every day means the evening, after 7:00 PM. To change the range or holidays, edit `lib/days.ts` and the matching check in the migration.
@@ -55,6 +55,7 @@ There are five files; run them in order:
 3. `supabase/migrations/20261217000000_more_gifts.sql`
 4. `supabase/migrations/20261218000000_favorite_food.sql`
 5. `supabase/migrations/20261219000000_rate_limits.sql`
+6. `supabase/migrations/20261220000000_no_new_years_eve.sql`
 
 Pick one way:
 

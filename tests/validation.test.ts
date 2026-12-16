@@ -84,6 +84,7 @@ describe("registration", () => {
   });
   it("rejects holidays and days outside the range", () => {
     expect(validateRegistration({ ...base, availability: ["2026-12-25"] }).ok).toBe(false);
+    expect(validateRegistration({ ...base, availability: ["2026-12-31"] }).ok).toBe(false);
     expect(validateRegistration({ ...base, availability: ["2027-01-01"] }).ok).toBe(false);
     expect(validateRegistration({ ...base, availability: ["2027-01-04"] }).ok).toBe(false);
     expect(validateRegistration({ ...base, availability: ["2026-12-19T18:00"] }).ok).toBe(false);
