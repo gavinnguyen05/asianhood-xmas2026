@@ -113,6 +113,7 @@ export default function WishlistEditor({ items, onChange, errors, minRows = 0, p
                   autoCapitalize="off"
                   autoCorrect="off"
                   spellCheck={false}
+                  enterKeyHint="next"
                   placeholder="https://"
                   maxLength={LIMITS.itemUrl}
                   value={it.url}

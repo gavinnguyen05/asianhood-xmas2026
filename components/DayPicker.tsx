@@ -95,6 +95,9 @@ export default function DayPicker(props: Props) {
         const off = isDisabledDate(date);
         const label = (
           <>
+            <span className="day-wd" aria-hidden="true">
+              {l.weekday}
+            </span>
             <span className="day-month">{l.month}</span>
             <span className="day-num">{l.day}</span>
           </>

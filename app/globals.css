@@ -129,6 +129,9 @@ hr {
 }
 
 .topbar a.home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--text);
   text-decoration: none;
   font-weight: 700;
@@ -162,8 +165,10 @@ hr {
   -webkit-tap-highlight-color: transparent;
 }
 
+@media (hover: hover) {
 .btn:hover {
   background: #efe7d3;
+}
 }
 
 .btn:active {
@@ -182,8 +187,10 @@ hr {
   color: #fff;
 }
 
+@media (hover: hover) {
 .btn-primary:hover {
   background: var(--red-dark);
+}
 }
 
 .btn-go {
@@ -192,13 +199,15 @@ hr {
   color: var(--ink);
 }
 
+@media (hover: hover) {
 .btn-go:hover {
   background: var(--gold-dark);
 }
+}
 
 .btn-small {
-  min-height: 34px;
-  padding: 3px 10px;
+  min-height: 44px;
+  padding: 6px 14px;
   font-size: 0.9rem;
   border-width: 1.5px;
 }
@@ -210,7 +219,10 @@ hr {
   color: var(--text);
   text-decoration: underline;
   cursor: pointer;
-  min-height: 34px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .btn-danger {
@@ -314,7 +326,10 @@ label {
 
 .intro-stage {
   position: relative;
-  width: min(84vw, 400px);
+  /* fits by width on phones and by height in landscape (4:5 card) */
+  width: min(84vw, 400px, 68vh);
+  width: min(84vw, 400px, 68svh);
+  container-type: inline-size;
   aspect-ratio: 4 / 5;
   display: flex;
   align-items: center;
@@ -352,7 +367,7 @@ label {
 }
 
 .intro-title {
-  font-size: clamp(1.8rem, 8vw, 2.5rem);
+  font-size: clamp(1.3rem, 10cqw, 2.5rem); /* scales with the card, not the screen */
   font-weight: 700;
   line-height: 1.15;
   margin: 14px 0 10px;
@@ -690,12 +705,18 @@ label {
   -webkit-tap-highlight-color: transparent;
 }
 
+@media (hover: hover) {
 button.day:hover {
   background: #efe7d3;
+}
 }
 
 .day-month {
   font-size: 0.7rem;
+}
+
+.day-wd {
+  display: none;
 }
 
 .day-num {
@@ -703,8 +724,7 @@ button.day:hover {
   font-weight: 700;
 }
 
-.day-on,
-button.day-on:hover {
+.day-on {
   background: var(--gold);
   border-color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink);
@@ -760,10 +780,12 @@ button.day-on:hover {
   background: #2c6a3e;
   color: #fff;
 }
+@media (hover: hover) {
 button.day.heat-1:hover,
 button.day.heat-2:hover,
 button.day.heat-3:hover {
   filter: brightness(0.96);
+}
 }
 
 .legend {
@@ -1123,8 +1145,10 @@ button.day.heat-3:hover {
   transition: background-color 0.12s;
 }
 
+@media (hover: hover) {
 .paint-tool:hover:not(:disabled) {
   background: #efe7d3;
+}
 }
 
 .paint-tool[aria-pressed="true"],
@@ -1170,7 +1194,9 @@ button.day.heat-3:hover {
 .paint-slider input[type="range"] {
   flex: 1;
   min-width: 0;
-  min-height: 34px;
+  height: 44px; /* a finger-sized hit area around the thin track */
+  margin: 0;
+  touch-action: pan-y; /* sideways drags move the slider, not the page */
   accent-color: var(--ink);
 }
 
@@ -1329,8 +1355,10 @@ button.day.heat-3:hover {
   border-color: var(--line);
 }
 
+@media (hover: hover) {
 .tabs .btn:hover {
   background: rgba(246, 239, 223, 0.08);
+}
 }
 
 .tabs .btn[aria-selected="true"] {
@@ -1656,4 +1684,68 @@ button.day.heat-3:hover {
 
 .notepad .btn-link {
   color: var(--ink);
+}
+
+/* ---------- touch polish ---------- */
+
+@media (hover: hover) {
+  button.day-on:hover {
+    background: var(--gold);
+  }
+}
+
+/* immediate feedback on tap */
+button.day:active,
+.paint-tool:active:not(:disabled),
+.zoom-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+button.day,
+.paint-tool,
+.zoom-btn {
+  transition: background-color 0.12s, transform 0.06s;
+  touch-action: manipulation; /* no double-tap-zoom delay */
+}
+
+/* Narrow phones: a 7-column week can't give finger-sized days, so the
+   picker becomes 4 roomy columns with the weekday written in each day. */
+@media (max-width: 399px) {
+  .days-select {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .days-select .days-head,
+  .days-select .day-empty {
+    display: none;
+  }
+  .days-select .day {
+    aspect-ratio: auto;
+    min-height: 64px;
+    padding: 6px 2px;
+  }
+  .days-select .day-wd {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .days-select .day-month {
+    font-size: 0.75rem;
+  }
+}
+
+/* phones: give the drawing a little more room (still clear of the edges) */
+@media (max-width: 480px) {
+  .paint {
+    margin-inline: -10px;
+  }
+}
+
+/* landscape phones: keep the whole drawing on screen (scroll the tools above it) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .paint {
+    max-width: max(260px, calc(100vh - 24px));
+    max-width: max(260px, calc(100svh - 24px));
+    margin-inline: 0;
+  }
 }
