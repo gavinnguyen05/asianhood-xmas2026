@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "./log";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { PHOTO_BUCKET, PORTRAIT_BUCKET, serviceRoleKey, supabaseUrl } from "./env";
 import type { ParticipantEdit, ParticipantRecord, Photos, Settings, Store } from "./types";
@@ -48,7 +49,7 @@ function settingsToRow(s: Partial<Settings>): Partial<SettingsRow> {
 }
 
 function fail(what: string, error: unknown): never {
-  console.error(`[supabase] ${what}`, error);
+  logError(`supabase ${what}`, error);
   throw new Error(`Database error: ${what}`);
 }
 
@@ -82,13 +83,13 @@ async function prunePhotos(id: string, keep: Set<string>) {
   const bucket = adminClient().storage.from(PHOTO_BUCKET);
   const { data, error } = await bucket.list(id, { limit: 100 });
   if (error) {
-    console.error("[supabase] list wishlist photos", error);
+    logError("supabase list wishlist photos", error);
     return;
   }
   const stale = (data ?? []).map((f) => `${id}/${f.name}`).filter((p) => !keep.has(p));
   if (stale.length) {
     const r = await bucket.remove(stale);
-    if (r.error) console.error("[supabase] remove wishlist photos", r.error);
+    if (r.error) logError("supabase remove wishlist photos", r.error);
   }
 }
 
@@ -114,6 +115,15 @@ async function allAvailability() {
 }
 
 export const supabaseStore: Store = {
+  async hit(bucket, limit, windowSeconds) {
+    const { data, error } = await adminClient().rpc("rate_limit_hit", {
+      p_bucket: bucket,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    });
+    if (error) fail("rate limit", error);
+    return data === true;
+  },
   async getSettings() {
     const { data, error } = await adminClient().from("event_settings").select(SETTINGS_COLS).eq("id", 1).single();
     if (error) fail("read settings", error);
@@ -269,7 +279,7 @@ export const supabaseStore: Store = {
     await prunePhotos(id, keptPaths(reg.wishlist));
     if (!reg.secretSanta) {
       const r = await db.storage.from(PORTRAIT_BUCKET).remove([path]);
-      if (r.error) console.error("[supabase] remove portrait", r.error);
+      if (r.error) logError("supabase remove portrait", r.error);
     }
     return true;
   },
@@ -296,7 +306,7 @@ export const supabaseStore: Store = {
     const path = data[0].portrait_path as string | null;
     if (path) {
       const r = await db.storage.from(PORTRAIT_BUCKET).remove([path]);
-      if (r.error) console.error("[supabase] remove portrait", r.error);
+      if (r.error) logError("supabase remove portrait", r.error);
     }
     await prunePhotos(id, new Set());
     return true;
@@ -304,7 +314,7 @@ export const supabaseStore: Store = {
 
   async photoUrls(paths) {
     if (!paths.length) return {};
-    const { data, error } = await adminClient().storage.from(PHOTO_BUCKET).createSignedUrls(paths, 60 * 60);
+    const { data, error } = await adminClient().storage.from(PHOTO_BUCKET).createSignedUrls(paths, 15 * 60);
     if (error) fail("sign photo urls", error);
     const out: Record<string, string> = {};
     for (const r of data ?? []) if (r.path && r.signedUrl) out[r.path] = r.signedUrl;

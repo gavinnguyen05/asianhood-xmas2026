@@ -110,6 +110,26 @@ export function parsePrice(v: unknown): number | null | undefined {
   return Math.round(n * 100) / 100;
 }
 
+/** True if obj is a plain object with no keys outside `allowed` (no mass assignment, no surprises). */
+export function onlyKeys(obj: unknown, allowed: readonly string[]): obj is Record<string, unknown> {
+  if (typeof obj !== "object" || obj === null || Array.isArray(obj)) return false;
+  return Object.keys(obj).every((k) => allowed.includes(k));
+}
+
+const WISH_KEYS = ["name", "url", "price", "photoPath"] as const;
+export const REGISTRATION_KEYS = [
+  "idempotencyKey",
+  "name",
+  "availability",
+  "secretSanta",
+  "wishlist",
+  "availabilityNote",
+  "notes",
+  "foodPreference",
+  "favoriteFood",
+] as const;
+const EVENT_KEYS = ["finalDate", "finalTime", "location", "instructions", "published"] as const;
+
 export function validateWishlist(raw: unknown, errors: string[]): WishlistItem[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
@@ -123,7 +143,7 @@ export function validateWishlist(raw: unknown, errors: string[]): WishlistItem[]
   const out: WishlistItem[] = [];
   raw.forEach((item, i) => {
     const n = i + 1;
-    if (typeof item !== "object" || item === null) {
+    if (!onlyKeys(item, WISH_KEYS)) {
       errors.push(`Wishlist item ${n} is invalid.`);
       return;
     }
@@ -184,7 +204,7 @@ export function validateAvailability(raw: unknown, errors: string[]): string[] {
 
 export function validateRegistration(input: unknown): Result<Registration> {
   const errors: string[] = [];
-  if (typeof input !== "object" || input === null) return { ok: false, errors: ["Invalid request."] };
+  if (!onlyKeys(input, REGISTRATION_KEYS)) return { ok: false, errors: ["Invalid request."] };
   const b = input as Record<string, unknown>;
 
   if (!isUuid(b.idempotencyKey)) errors.push("Missing submission key.");
@@ -288,7 +308,7 @@ export type EventDetails = {
 
 export function validateEventDetails(input: unknown): Result<EventDetails> {
   const errors: string[] = [];
-  if (typeof input !== "object" || input === null) return { ok: false, errors: ["Invalid request."] };
+  if (!onlyKeys(input, EVENT_KEYS)) return { ok: false, errors: ["Invalid request."] };
   const b = input as Record<string, unknown>;
   let finalDate: string | null = null;
   if (b.finalDate !== undefined && b.finalDate !== null && b.finalDate !== "") {

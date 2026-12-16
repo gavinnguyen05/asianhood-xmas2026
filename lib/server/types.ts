@@ -51,4 +51,6 @@ export interface Store {
   deleteParticipant(id: string): Promise<boolean>;
   /** Short-lived URL for showing one portrait to the organizer. */
   portraitUrl(id: string): Promise<string | null>;
+  /** Counts one request for a rate-limit bucket; false once over the limit for this window. */
+  hit(bucket: string, limit: number, windowSeconds: number): Promise<boolean>;
 }

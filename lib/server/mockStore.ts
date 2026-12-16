@@ -62,7 +62,16 @@ function prunePhotos(id: string, wishlist: WishlistItem[]) {
   for (const n of names) if (!keep.has(`${id}/${n}`)) fs.rmSync(path.join(photoDir, id, n), { force: true });
 }
 
+// dev only: in-memory is fine here (one process); production uses the database
+const hits = new Map<string, number>();
+
 export const mockStore: Store = {
+  async hit(bucket, limit, windowSeconds) {
+    const k = `${bucket}|${Math.floor(Date.now() / 1000 / windowSeconds)}`;
+    const n = (hits.get(k) ?? 0) + 1;
+    hits.set(k, n);
+    return n <= limit;
+  },
   async getSettings() {
     return load().settings;
   },

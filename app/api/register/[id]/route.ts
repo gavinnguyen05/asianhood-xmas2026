@@ -1,3 +1,5 @@
+import { logError } from "@/lib/server/log";
+import { rateLimit } from "@/lib/server/guard";
 import { getStore } from "@/lib/server/store";
 import { err, readPhotos, readPortrait, readSubmission } from "@/lib/server/submission";
 import { isUuid } from "@/lib/validation";
@@ -8,6 +10,8 @@ export const dynamic = "force-dynamic";
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   if (!isUuid(id)) return err(404, "Registration not found.");
+  const limited = await rateLimit(req, "edit");
+  if (limited) return limited;
 
   const sub = await readSubmission(req);
   if (!sub.ok) return sub.res;
@@ -41,7 +45,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!ok) return err(404, "We couldn't find your registration from this device. Reach out to Gavin.");
     return Response.json({ ok: true, id });
   } catch (e) {
-    console.error("[register edit]", e);
+    logError("register edit", e);
     return err(500, "Something went wrong saving your changes. Nothing was lost on your side. Try again.");
   }
 }

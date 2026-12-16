@@ -1,9 +1,13 @@
+import { logError } from "@/lib/server/log";
+import { rateLimit } from "@/lib/server/guard";
 import { getStore } from "@/lib/server/store";
 import { err, readPhotos, readPortrait, readSubmission } from "@/lib/server/submission";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const limited = (await rateLimit(req, "register")) ?? (await rateLimit(req, "registerAll", true));
+  if (limited) return limited;
   const sub = await readSubmission(req);
   if (!sub.ok) return sub.res;
   const { reg, form } = sub;
@@ -33,7 +37,7 @@ export async function POST(req: Request) {
     const result = await store.register(reg, p.portrait, ph.photos);
     return Response.json({ ok: true, id: result.id, duplicate: !result.created }, { status: result.created ? 201 : 200 });
   } catch (e) {
-    console.error("[register]", e);
+    logError("register", e);
     return err(500, "Something went wrong saving your registration. Nothing was lost on your side. Try again.");
   }
 }

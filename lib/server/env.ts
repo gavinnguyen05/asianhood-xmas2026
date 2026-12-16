@@ -8,6 +8,14 @@ export function isMockBackend(): boolean {
   return process.env.MOCK_BACKEND === "1" && process.env.NODE_ENV === "development";
 }
 
+/**
+ * Vercel preview deployments (one per branch/PR) are public by default. They must
+ * not read or write the real participant data unless explicitly allowed.
+ */
+export function backendDisabled(): boolean {
+  return process.env.VERCEL_ENV === "preview" && process.env.ALLOW_PREVIEW_BACKEND !== "1";
+}
+
 export function supabaseUrl(): string {
   const v = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!v) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");

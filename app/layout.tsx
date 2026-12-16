@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Comic_Neue } from "next/font/google";
+import { headers } from "next/headers";
 import "./globals.css";
 
 const comicNeue = Comic_Neue({
@@ -23,11 +24,13 @@ export const viewport: Viewport = {
 // Marks the intro as already seen before first paint, so it never flashes.
 const introScript = `try{if(sessionStorage.getItem("friendsmas-intro-seen"))document.documentElement.dataset.intro="seen"}catch(e){}`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // per-request nonce from proxy.ts, so this inline script is allowed by the CSP
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={comicNeue.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: introScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: introScript }} />
       </head>
       <body>{children}</body>
     </html>

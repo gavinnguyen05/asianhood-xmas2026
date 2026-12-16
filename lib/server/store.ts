@@ -1,9 +1,11 @@
 import "server-only";
-import { isMockBackend } from "./env";
+import { logError } from "./log";
+import { backendDisabled, isMockBackend } from "./env";
 import type { Settings, Store } from "./types";
 import { supabaseStore } from "./supabaseStore";
 
 export async function getStore(): Promise<Store> {
+  if (backendDisabled()) throw new Error("Backend disabled on preview deployments");
   if (isMockBackend()) {
     const { mockStore } = await import("./mockStore");
     return mockStore;
@@ -31,7 +33,7 @@ export async function getPublicSettings(): Promise<PublicSettings | null> {
     const store = await getStore();
     return toPublic(await store.getSettings());
   } catch (e) {
-    console.error("[settings]", e);
+    logError("settings", e);
     return null;
   }
 }

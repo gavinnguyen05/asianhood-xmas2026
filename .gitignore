@@ -7,3 +7,7 @@ node_modules
 next-env.d.ts
 .vercel
 .DS_Store
+
+# editor / tool leftovers
+.Rhistory
+.DS_Store

@@ -147,7 +147,11 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
                             {p.wishlist.map((w, i) => (
                               <li key={i}>
                                 {w.url ? (
-                                  <a href={w.url} target="_blank" rel="noopener noreferrer nofollow">
+                                  <a
+                                    href={/^https?:\/\//i.test(w.url) ? w.url : undefined}
+                                    target="_blank"
+                                    rel="noopener noreferrer nofollow"
+                                  >
                                     {w.name}
                                   </a>
                                 ) : (

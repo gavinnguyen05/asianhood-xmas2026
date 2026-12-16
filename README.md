@@ -3,7 +3,7 @@
 Registration site for Friendsmas 2026 (Phase 1). Next.js (App Router, TypeScript) on Vercel, Supabase for Postgres, Storage and organizer login.
 
 - `/` invitation: date (or "Date TBD"), time and location once published, Register button while registration is open.
-- `/register` the multi-step form: name, which days you're free (evenings, after 7:00 PM) plus optional schedule notes, Secret Santa yes/no, wishlist (at least 3 items, up to 50, $20 budget, each with an optional photo; all photos together are capped at about 1.4 MB so the upload fits Vercel's 4.5 MB limit), "Draw yourself", the last step: favorite food, potluck / eat out beforehand / none (both required), then optional concerns. The unfinished draft lives in `localStorage`; nothing is saved on the server until Submit succeeds.
+- `/register` the multi-step form: name, which days you're free (evenings, after 7:00 PM) plus optional schedule notes, Secret Santa yes/no, wishlist (at least 3 items, up to 50, $20 budget, each with an optional photo; all photos together are capped at about 1.4 MB so the upload fits Vercel's 4.5 MB limit), "Draw a self-portrait", the last step: favorite food, potluck / eat out beforehand / none (both required), then optional concerns. The unfinished draft lives in `localStorage`; nothing is saved on the server until Submit succeeds.
 - After submitting, the page shows who's coming so far (names only) and an **Edit response** button. Both work only from the browser that registered: it keeps the participant id and a random key (the submission's idempotency key) in `localStorage`, and the server checks that key before showing names (`POST /api/attendees`) or saving changes (`PUT /api/register/[id]`). Edits are refused once registration is closed.
 - `/admin` the organizer dashboard: participants (edit, delete, open/close registration, drawings on demand), heatmap of days, event details.
 
@@ -48,12 +48,13 @@ All times are Pacific (America/Los_Angeles) wall-clock times, stored as `date` +
 
 ## 2. Run the migrations
 
-There are four files; run them in order:
+There are five files; run them in order:
 
 1. `supabase/migrations/20261215000000_friendsmas_init.sql`
 2. `supabase/migrations/20261216000000_photos_and_food.sql`
 3. `supabase/migrations/20261217000000_more_gifts.sql`
 4. `supabase/migrations/20261218000000_favorite_food.sql`
+5. `supabase/migrations/20261219000000_rate_limits.sql`
 
 Pick one way:
 
@@ -138,6 +139,17 @@ Delete `.mock-data/` to start over.
 3. Under **Settings → Environment Variables** add the four variables above for **Production** (and Preview if you use it). Do **not** set `MOCK_BACKEND`.
 4. Deploy. After changing env vars, redeploy so they take effect.
 5. Open `https://your-app.vercel.app/admin`, sign in with the organizer account, and check the dashboard loads.
+
+## Security settings to set by hand
+
+These live in the Supabase and Vercel dashboards, so the code can't set them:
+
+1. **Turn off public sign-ups.** Supabase → Authentication → Sign In / Providers → turn off **Allow new users to sign up**. Only the organizer account (created by hand in step 3) is needed. Organizer access also requires the email to be on `ORGANIZER_EMAILS` *and* confirmed, so a stray sign-up can't get in either way.
+2. **Organizer password.** Use a long, unique password. Supabase Auth rate-limits password sign-in attempts (Authentication → Rate Limits).
+3. **Keep the secret key out of previews.** In Vercel → Settings → Environment Variables, set `SUPABASE_SERVICE_ROLE_KEY` for **Production** only. Preview deployments also refuse to touch the database unless `ALLOW_PREVIEW_BACKEND=1` is set, and Vercel's Deployment Protection (on by default for previews) keeps them private.
+4. **Never prefix the secret key with `NEXT_PUBLIC_`.** Only the URL and the publishable (anon) key are public, and that key can't read or write anything (row level security, no policies, all grants revoked).
+
+What the code enforces: organizer endpoints verify the Supabase session on the server and the allowlist; registration input is validated strictly (unknown fields refused, dates/lengths/links/prices/images checked); drawings and photos are rebuilt server-side to strip metadata and rejected if malformed; rate limits are counted in the database (`rate_limits`, IPs stored only as keyed hashes); cross-site POST/PATCH/DELETE requests are refused; pages send a per-request nonce Content-Security-Policy plus HSTS, nosniff, frame and permissions headers; API responses are `no-store`.
 
 ## Using the dashboard
 

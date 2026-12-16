@@ -1,3 +1,4 @@
+import { logError } from "@/lib/server/log";
 import { requireOrganizer, unauthorized } from "@/lib/server/auth";
 import { getStore } from "@/lib/server/store";
 
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
     const photoUrls = await store.photoUrls(paths);
     return Response.json({ email: who.email, settings, participants, photoUrls }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
-    console.error("[admin/data]", e);
+    logError("admin/data", e);
     return Response.json({ error: "Could not load data." }, { status: 500 });
   }
 }

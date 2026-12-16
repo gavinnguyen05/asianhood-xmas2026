@@ -30,7 +30,7 @@ const TITLES: Record<StepId, string> = {
   availability: "Availability",
   santa: "Secret Santa?",
   wishlist: "Wishlist",
-  draw: "Draw yourself",
+  draw: "Draw a self-portrait",
   info: "Any concerns?",
 };
 

@@ -19,6 +19,7 @@ export async function requireOrganizer(req: Request): Promise<Organizer | null> 
   const m = /^Bearer\s+(.+)$/i.exec(header);
   if (!m) return null;
   const token = m[1].trim();
+  if (token.length > 4096) return null;
 
   if (isMockBackend()) {
     // dev only: token is "mock:<email>"
@@ -29,6 +30,8 @@ export async function requireOrganizer(req: Request): Promise<Organizer | null> 
   if (organizerEmails().length === 0) return null; // fail closed
   const { data, error } = await adminClient().auth.getUser(token);
   if (error || !data.user) return null;
+  // the email must be confirmed: an unconfirmed sign-up can't claim an allowlisted address
+  if (!data.user.email_confirmed_at) return null;
   if (!isAllowedOrganizer(data.user.email)) return null;
   return { email: data.user.email! };
 }

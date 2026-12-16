@@ -1,6 +1,7 @@
+import { logError } from "@/lib/server/log";
 import { requireOrganizer, unauthorized } from "@/lib/server/auth";
 import { getStore } from "@/lib/server/store";
-import { validateEventDetails } from "@/lib/validation";
+import { onlyKeys, validateEventDetails } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -13,13 +14,16 @@ export async function PATCH(req: Request) {
   const who = await requireOrganizer(req);
   if (!who) return unauthorized();
 
-  let body: Record<string, unknown>;
+  let body: unknown;
   try {
-    body = (await req.json()) as Record<string, unknown>;
+    body = await req.json();
   } catch {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
-  if (typeof body !== "object" || body === null) return Response.json({ error: "Invalid request." }, { status: 400 });
+  // exactly one of the two shapes, nothing else
+  if (!(onlyKeys(body, ["registrationOpen"]) || onlyKeys(body, ["event"])) || Object.keys(body).length !== 1) {
+    return Response.json({ error: "Invalid request." }, { status: 400 });
+  }
 
   try {
     const store = await getStore();
@@ -37,7 +41,7 @@ export async function PATCH(req: Request) {
 
     return Response.json({ error: "Nothing to update." }, { status: 400 });
   } catch (e) {
-    console.error("[admin/settings]", e);
+    logError("admin/settings", e);
     return Response.json({ error: "Could not save settings." }, { status: 500 });
   }
 }
