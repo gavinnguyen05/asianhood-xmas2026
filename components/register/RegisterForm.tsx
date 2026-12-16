@@ -31,7 +31,7 @@ const TITLES: Record<StepId, string> = {
   santa: "Secret Santa?",
   wishlist: "Wishlist",
   draw: "Draw a self-portrait",
-  info: "Any concerns?",
+  info: "Closing Questions",
 };
 
 const BUDGET = 20;
@@ -315,7 +315,7 @@ export default function RegisterForm() {
       {stepId === "availability" ? (
         <div>
           <p className="lead">
-            Select the days you&apos;re free <strong>after 7 PM</strong>.
+            Select the days you&apos;re free <strong>after 7:00PM</strong>.
           </p>
           <DayPicker mode="select" value={draft.availability} onChange={(availability) => set({ availability })} />
           <div className="cal-actions">
