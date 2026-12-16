@@ -345,7 +345,7 @@ label {
   height: 190vmax;
   margin: -95vmax 0 0 -95vmax;
   border-radius: 50%;
-  background: repeating-conic-gradient(rgba(240, 192, 74, 0.3) 0 9deg, transparent 9deg 18deg);
+  background: repeating-conic-gradient(rgba(240, 192, 74, 0.12) 0 9deg, transparent 9deg 18deg);
   pointer-events: none;
 }
 
