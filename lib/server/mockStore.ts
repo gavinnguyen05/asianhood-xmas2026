@@ -3,7 +3,8 @@ import "server-only";
 // `next dev`. Data lives in ./.mock-data (git-ignored). Never used in production.
 import fs from "node:fs";
 import path from "node:path";
-import type { ParticipantRecord, Settings, Store } from "./types";
+import type { ParticipantRecord, Photos, Settings, Store } from "./types";
+import type { WishlistItem } from "../validation";
 
 type Db = {
   settings: Settings;
@@ -38,6 +39,29 @@ function save(db: Db) {
 
 const delay = () => new Promise((r) => setTimeout(r, 150));
 
+const photoDir = path.join(dir, "photos");
+
+function savePhotos(id: string, wishlist: WishlistItem[], photos: Photos) {
+  for (const [i, bytes] of photos) {
+    if (!wishlist[i]) continue;
+    const rel = `${id}/${crypto.randomUUID()}.jpg`;
+    fs.mkdirSync(path.join(photoDir, id), { recursive: true });
+    fs.writeFileSync(path.join(photoDir, rel), bytes);
+    wishlist[i].photoPath = rel;
+  }
+}
+
+function prunePhotos(id: string, wishlist: WishlistItem[]) {
+  const keep = new Set(wishlist.map((w) => w.photoPath).filter(Boolean));
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(path.join(photoDir, id));
+  } catch {
+    return;
+  }
+  for (const n of names) if (!keep.has(`${id}/${n}`)) fs.rmSync(path.join(photoDir, id, n), { force: true });
+}
+
 export const mockStore: Store = {
   async getSettings() {
     return load().settings;
@@ -51,12 +75,13 @@ export const mockStore: Store = {
   async findByIdempotencyKey(key) {
     return load().participants.find((p) => p.idempotencyKey === key)?.id ?? null;
   },
-  async register(reg, portrait) {
+  async register(reg, portrait, photos) {
     await delay();
     const db = load();
     const existing = db.participants.find((p) => p.idempotencyKey === reg.idempotencyKey);
     if (existing) return { id: existing.id, created: false };
     const id = crypto.randomUUID();
+    savePhotos(id, reg.wishlist, photos);
     let portraitPath: string | null = null;
     if (portrait) {
       portraitPath = `${id}.png`;
@@ -70,6 +95,7 @@ export const mockStore: Store = {
       secretSanta: reg.secretSanta,
       availabilityNote: reg.availabilityNote,
       notes: reg.notes,
+      foodPreference: reg.foodPreference,
       portraitPath,
       createdAt: new Date().toISOString(),
       wishlist: reg.wishlist,
@@ -79,12 +105,16 @@ export const mockStore: Store = {
     return { id, created: true };
   },
   async listParticipants() {
-    return load().participants.map(({ idempotencyKey: _k, portraitPath, ...p }) => ({ ...p, hasPortrait: !!portraitPath }));
+    return load().participants.map(({ idempotencyKey: _k, portraitPath, ...p }) => ({
+      ...p,
+      foodPreference: p.foodPreference ?? null,
+      hasPortrait: !!portraitPath,
+    }));
   },
   async listNames() {
     return load().participants.map((p) => p.name);
   },
-  async editOwn(id, reg, portrait) {
+  async editOwn(id, reg, portrait, photos) {
     await delay();
     const db = load();
     const p = db.participants.find((x) => x.id === id && x.idempotencyKey === reg.idempotencyKey);
@@ -98,11 +128,15 @@ export const mockStore: Store = {
       fs.rmSync(file, { force: true });
       p.portraitPath = null;
     }
+    for (const w of reg.wishlist) w.photoPath = null;
+    savePhotos(id, reg.wishlist, photos);
+    prunePhotos(id, reg.wishlist);
     Object.assign(p, {
       name: reg.name,
       secretSanta: reg.secretSanta,
       availabilityNote: reg.availabilityNote,
       notes: reg.notes,
+      foodPreference: reg.foodPreference,
       wishlist: reg.wishlist,
       availability: reg.availability,
     });
@@ -114,6 +148,7 @@ export const mockStore: Store = {
     const p = db.participants.find((x) => x.id === id);
     if (!p) return false;
     Object.assign(p, edit);
+    prunePhotos(id, edit.wishlist);
     save(db);
     return true;
   },
@@ -123,8 +158,20 @@ export const mockStore: Store = {
     if (!p) return false;
     db.participants = db.participants.filter((x) => x.id !== id);
     if (p.portraitPath) fs.rmSync(path.join(dir, "portraits", p.portraitPath), { force: true });
+    fs.rmSync(path.join(photoDir, id), { recursive: true, force: true });
     save(db);
     return true;
+  },
+  async photoUrls(paths) {
+    const out: Record<string, string> = {};
+    for (const p of paths) {
+      try {
+        out[p] = `data:image/jpeg;base64,${fs.readFileSync(path.join(photoDir, p)).toString("base64")}`;
+      } catch {
+        /* missing file */
+      }
+    }
+    return out;
   },
   async portraitUrl(id) {
     const p = load().participants.find((x) => x.id === id);

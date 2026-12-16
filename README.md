@@ -3,7 +3,7 @@
 Registration site for Friendsmas 2026 (Phase 1). Next.js (App Router, TypeScript) on Vercel, Supabase for Postgres, Storage and organizer login.
 
 - `/` invitation: date (or "Date TBD"), time and location once published, Register button while registration is open.
-- `/register` the multi-step form: name, which days you're free (evenings, after 7:00 PM) plus optional schedule notes, Secret Santa yes/no, wishlist (at least 3 items, $20 budget), "Draw yourself", any concerns. The unfinished draft lives in `localStorage`; nothing is saved on the server until Submit succeeds.
+- `/register` the multi-step form: name, which days you're free (evenings, after 7:00 PM) plus optional schedule notes, Secret Santa yes/no, wishlist (at least 3 items, up to 50, $20 budget, each with an optional photo; all photos together are capped at about 1.4 MB so the upload fits Vercel's 4.5 MB limit), "Draw yourself", any concerns plus the food question (potluck, eat out beforehand, or none). The unfinished draft lives in `localStorage`; nothing is saved on the server until Submit succeeds.
 - After submitting, the page shows who's coming so far (names only) and an **Edit response** button. Both work only from the browser that registered: it keeps the participant id and a random key (the submission's idempotency key) in `localStorage`, and the server checks that key before showing names (`POST /api/attendees`) or saving changes (`PUT /api/register/[id]`). Edits are refused once registration is closed.
 - `/admin` the organizer dashboard: participants (edit, delete, open/close registration, drawings on demand), heatmap of days, event details.
 
@@ -22,6 +22,7 @@ Out of scope for now (Phase 2): the Secret Santa draw, reveals, notifications, p
 | Public API: settings, registration | `app/api/settings`, `app/api/register` |
 | Organizer API | `app/api/admin/*` |
 | Schema, RLS, functions, bucket | `supabase/migrations/20261215000000_friendsmas_init.sql` |
+| Wishlist photos + food question | `supabase/migrations/20261216000000_photos_and_food.sql` |
 
 Security model:
 
@@ -29,7 +30,7 @@ Security model:
 - RLS is on for every table with **no policies**, and table privileges are revoked from `anon` and `authenticated`. The browser's anon key can't read or write any data.
 - The `portraits` bucket is private (PNG only, 2 MB). A restrictive storage policy keeps clients out even if someone adds a broad policy later. The organizer sees a drawing through a 60-second signed URL, only when clicking "Show drawing".
 - Organizer endpoints verify the Supabase access token on the server and check the email against `ORGANIZER_EMAILS`. If that variable is empty, nobody gets in.
-- The server re-validates everything: name and text lengths, days within Dec 18 to Jan 3 (Dec 25 and Jan 1 are always refused), at least 3 wishlist items for Secret Santa, http(s)-only wishlist links, price format, PNG signature, dimensions and size.
+- The server re-validates everything: name and text lengths, days within Dec 18 to Jan 3 (Dec 25 and Jan 1 are always refused), at least 3 wishlist items for Secret Santa, http(s)-only wishlist links, price format, PNG signature, dimensions and size, and for wishlist photos the JPEG signature, dimensions (up to 2048px) and size (up to 400 KB). The browser shrinks photos to 800px before sending; they're stored in the private `wishlist-photos` bucket as `<participant id>/<random id>.jpg`, and the row stores only that path.
 - Duplicate submissions: each draft has an idempotency key. A retried or double-clicked submit returns the existing registration instead of creating a second one. Two people with the same name are still two people.
 - Availability totals are never stored. The heatmap counts the stored day rows.
 - The time is fixed: every day means the evening, after 7:00 PM. To change the range or holidays, edit `lib/days.ts` and the matching check in the migration.
@@ -45,11 +46,17 @@ All times are Pacific (America/Los_Angeles) wall-clock times, stored as `date` +
    - **anon / public key** (or the "publishable" key) → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - **service_role key** (or a "secret" key) → `SUPABASE_SERVICE_ROLE_KEY`. Keep this one secret.
 
-## 2. Run the migration
+## 2. Run the migrations
 
-Pick one:
+There are three files; run them in order:
 
-**SQL editor (easiest).** In the dashboard open **SQL Editor → New query**, paste the whole of `supabase/migrations/20261215000000_friendsmas_init.sql`, and click **Run**. It is safe to run again.
+1. `supabase/migrations/20261215000000_friendsmas_init.sql`
+2. `supabase/migrations/20261216000000_photos_and_food.sql`
+3. `supabase/migrations/20261217000000_more_gifts.sql`
+
+Pick one way:
+
+**SQL editor (easiest).** In the dashboard open **SQL Editor → New query**, paste the whole of the first file and click **Run**, then do the same with the second and third files. All are safe to run again.
 
 **Supabase CLI.**
 
@@ -65,7 +72,7 @@ npx supabase link --project-ref YOUR-PROJECT-REF
 npx supabase db push
 ```
 
-Check it worked: **Table Editor** should show `participants`, `availability`, `wishlist_items` and `event_settings` (with one row), each marked RLS enabled. **Storage** should show a private bucket called `portraits`.
+Check it worked: **Table Editor** should show `participants`, `availability`, `wishlist_items` and `event_settings` (with one row), each marked RLS enabled. **Storage** should show two private buckets, `portraits` and `wishlist-photos`.
 
 ## 3. Create the organizer account
 
@@ -133,7 +140,7 @@ Delete `.mock-data/` to start over.
 
 ## Using the dashboard
 
-- **Participants**: everyone registered, Secret Santa status, wishlists, schedule notes, concerns, and what's missing (no days picked, fewer than 3 wishlist items, no drawing). Edit fixes typos and wishlists; Delete removes the registration and its drawing. The open/close switch is at the top. When closed, the invitation shows the event info with no Register button and the server refuses new registrations.
+- **Participants**: everyone registered, food counts at the top, Secret Santa status, wishlists (with photo thumbnails; click one for the full photo), food choice, schedule notes, concerns, and what's missing (no days picked, fewer than 3 wishlist items, no drawing). Edit fixes typos and wishlists; Delete removes the registration and its drawing. The open/close switch is at the top. When closed, the invitation shows the event info with no Register button and the server refuses new registrations.
 - **Heatmap**: a calendar of the days. Darker green = more people free, numbers are counts, gold outlines are the best days. Click a day to see who's free and who isn't. Untick people to leave them out.
 - **Event details**: date, time, location and instructions. Tick "Show on the invitation" to publish.
 

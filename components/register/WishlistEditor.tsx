@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { DraftItem, newId } from "@/lib/draft";
+import { useEffect, useRef, useState } from "react";
+import { DraftItem, newId, PHOTO_BUDGET, photoTotal } from "@/lib/draft";
+import { shrinkPhoto } from "@/lib/photo";
 import { LIMITS } from "@/lib/validation";
 
 type Props = {
@@ -10,9 +11,34 @@ type Props = {
   errors: Record<string, string>;
   /** Gifts that are always shown and can't be removed. */
   minRows?: number;
+  /** Offer an optional photo per gift (registration form). */
+  photos?: boolean;
 };
 
-export default function WishlistEditor({ items, onChange, errors, minRows = 0 }: Props) {
+export default function WishlistEditor({ items, onChange, errors, minRows = 0, photos = false }: Props) {
+  const [photoBusy, setPhotoBusy] = useState<string | null>(null);
+  const [photoErr, setPhotoErr] = useState<Record<string, string>>({});
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const pickPhoto = async (id: string, file: File | undefined) => {
+    if (!file) return;
+    setPhotoBusy(id);
+    setPhotoErr((e) => ({ ...e, [id]: "" }));
+    try {
+      const photo = await shrinkPhoto(file);
+      const others = photoTotal(itemsRef.current.filter((it) => it.id !== id));
+      if (others + photo.length > PHOTO_BUDGET) {
+        throw new Error("That's the max for photos. Remove a photo from another gift to add this one.");
+      }
+      // use the latest list: the user may have typed while the photo was processing
+      onChange(itemsRef.current.map((it) => (it.id === id ? { ...it, photo } : it)));
+    } catch (e) {
+      setPhotoErr((er) => ({ ...er, [id]: (e as Error).message }));
+    } finally {
+      setPhotoBusy(null);
+    }
+  };
   const update = (id: string, patch: Partial<DraftItem>) =>
     onChange(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));
 
@@ -30,7 +56,7 @@ export default function WishlistEditor({ items, onChange, errors, minRows = 0 }:
     if (full) return;
     const id = newId();
     focusId.current = id;
-    onChange([...items, { id, name: "", url: "", price: "" }]);
+    onChange([...items, { id, name: "", url: "", price: "", photo: "" }]);
   };
 
   return (
@@ -111,6 +137,39 @@ export default function WishlistEditor({ items, onChange, errors, minRows = 0 }:
               </div>
             </div>
 
+            {photos ? (
+              <div className="gift-photo">
+                <span className="gift-photo-label">
+                  Photo <span className="optional">(optional)</span>
+                </span>
+                <div className="gift-photo-row">
+                  {it.photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="gift-thumb" src={it.photo} alt={`Photo for gift ${n}`} />
+                  ) : null}
+                  <label className="btn btn-small photo-pick">
+                    {photoBusy === it.id ? "Loading…" : it.photo ? "Change photo" : "+ Add photo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      disabled={photoBusy !== null}
+                      onChange={(e) => {
+                        void pickPhoto(it.id, e.target.files?.[0]);
+                        e.target.value = ""; // allow picking the same file again
+                      }}
+                    />
+                  </label>
+                  {it.photo ? (
+                    <button type="button" className="btn-link small" onClick={() => update(it.id, { photo: "" })}>
+                      Remove photo
+                    </button>
+                  ) : null}
+                </div>
+                {photoErr[it.id] ? <p className="field-error">{photoErr[it.id]}</p> : null}
+              </div>
+            ) : null}
+
             {err ? (
               <p className="field-error" id={`wish-err-${it.id}`}>
                 {err}
@@ -124,7 +183,7 @@ export default function WishlistEditor({ items, onChange, errors, minRows = 0 }:
         <button type="button" className="btn btn-small" onClick={add} disabled={full}>
           + Add another item
         </button>
-        {full ? <span className="hint">{LIMITS.wishlistItems} gifts max.</span> : null}
+        {full ? <span className="hint">That&apos;s {LIMITS.wishlistItems} gifts. Santa has limits.</span> : null}
       </div>
     </div>
   );

@@ -23,6 +23,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (!name && !errors.length) errors.push("Name is required.");
   if (typeof b.secretSanta !== "boolean") errors.push("Secret Santa must be yes or no.");
   const wishlist = validateWishlist(b.wishlist, errors);
+  if (wishlist.some((w) => w.photoPath && !w.photoPath.startsWith(`${id}/`))) errors.push("Wishlist photo is invalid.");
   const availabilityNote = cleanText(b.availabilityNote, LIMITS.availabilityNote, "Schedule note", errors);
   const notes = cleanText(b.notes, LIMITS.notes, "Concerns", errors);
   if (errors.length) return Response.json({ error: errors.join(" ") }, { status: 422 });

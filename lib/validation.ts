@@ -5,7 +5,7 @@ export const LIMITS = {
   name: 80,
   availabilityNote: 500,
   notes: 1000,
-  wishlistItems: 5,
+  wishlistItems: 50, // effectively unlimited; just stops absurd submissions
   minWishlistItems: 3,
   itemName: 120,
   itemUrl: 500,
@@ -15,9 +15,29 @@ export const LIMITS = {
   instructions: 2000,
   portraitBytes: 2 * 1024 * 1024,
   portraitMaxSide: 2048,
+  photoBytes: 400 * 1024,
+  photoMaxSide: 2048,
 } as const;
 
-export type WishlistItem = { name: string; url: string | null; price: number | null };
+/** Wishlist photo storage path: "<participant id>/<random id>.jpg". */
+export const PHOTO_PATH_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
+
+export type WishlistItem = {
+  name: string;
+  url: string | null;
+  price: number | null;
+  /** Stored photo, if any. Set by the server; only kept from input on organizer edits. */
+  photoPath?: string | null;
+};
+
+export const FOOD_OPTIONS = {
+  potluck: "Potluck style",
+  eat_out: "Eat out beforehand",
+  none: "None, I'm broke",
+} as const;
+export type FoodPreference = keyof typeof FOOD_OPTIONS;
+export const isFoodPreference = (v: unknown): v is FoodPreference =>
+  typeof v === "string" && Object.prototype.hasOwnProperty.call(FOOD_OPTIONS, v);
 
 export type Registration = {
   idempotencyKey: string;
@@ -27,6 +47,7 @@ export type Registration = {
   wishlist: WishlistItem[];
   availabilityNote: string | null;
   notes: string | null;
+  foodPreference: FoodPreference;
 };
 
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: string[] };
@@ -127,7 +148,15 @@ export function validateWishlist(raw: unknown, errors: string[]): WishlistItem[]
       errors.push(`Wishlist item ${n} price must be a dollar amount.`);
       return;
     }
-    out.push({ name, url, price });
+    let photoPath: string | null = null;
+    if (it.photoPath !== undefined && it.photoPath !== null && it.photoPath !== "") {
+      if (typeof it.photoPath !== "string" || !PHOTO_PATH_RE.test(it.photoPath)) {
+        errors.push(`Wishlist item ${n} photo is invalid.`);
+        return;
+      }
+      photoPath = it.photoPath;
+    }
+    out.push({ name, url, price, photoPath });
   });
   return out;
 }
@@ -176,6 +205,7 @@ export function validateRegistration(input: unknown): Result<Registration> {
   }
   const availabilityNote = cleanText(b.availabilityNote, LIMITS.availabilityNote, "Schedule note", errors);
   const notes = cleanText(b.notes, LIMITS.notes, "Concerns", errors);
+  if (!isFoodPreference(b.foodPreference)) errors.push("Pick a food option.");
 
   if (errors.length) return { ok: false, errors };
   return {
@@ -188,6 +218,7 @@ export function validateRegistration(input: unknown): Result<Registration> {
       wishlist,
       availabilityNote,
       notes,
+      foodPreference: b.foodPreference as FoodPreference,
     },
   };
 }
@@ -209,6 +240,37 @@ export function validatePng(bytes: Uint8Array): Result<{ width: number; height: 
     return { ok: false, errors: ["The drawing has an unexpected size."] };
   }
   return { ok: true, value: { width, height } };
+}
+
+/** A wishlist photo: the browser re-encodes every photo to a modest JPEG before sending. */
+export function validateJpeg(bytes: Uint8Array): Result<{ width: number; height: number }> {
+  const bad = { ok: false as const, errors: ["A wishlist photo must be a JPEG image."] };
+  if (bytes.length > LIMITS.photoBytes) return { ok: false, errors: ["A wishlist photo is too large."] };
+  if (bytes.length < 128 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return bad;
+  // walk the segments to the frame header (SOFn) for the image size
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) return bad;
+    const marker = bytes[i + 1];
+    if (marker === 0xff) {
+      i += 1; // fill byte
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) break; // end of image / start of scan before a frame header
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (len < 2) return bad;
+    const isSof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (isSof) {
+      const height = (bytes[i + 5] << 8) | bytes[i + 6];
+      const width = (bytes[i + 7] << 8) | bytes[i + 8];
+      if (width < 16 || height < 16 || width > LIMITS.photoMaxSide || height > LIMITS.photoMaxSide) {
+        return { ok: false, errors: ["A wishlist photo has an unexpected size."] };
+      }
+      return { ok: true, value: { width, height } };
+    }
+    i += 2 + len;
+  }
+  return bad;
 }
 
 export type EventDetails = {

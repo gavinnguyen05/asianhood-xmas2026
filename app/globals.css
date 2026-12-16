@@ -84,8 +84,17 @@ hr {
 }
 
 :focus-visible {
-  outline: 2px dashed var(--gold);
+  outline: 3px solid var(--gold);
   outline-offset: 2px;
+}
+
+/* text boxes show focus with their own border instead of an outline */
+.input:focus,
+.textarea:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--gold-dark);
+  box-shadow: inset 0 0 0 1px var(--gold-dark);
 }
 
 .sr-only {
@@ -377,13 +386,6 @@ label {
 .intro-sparkle.s4 {
   bottom: 14%;
   left: -24px;
-}
-
-.intro-skip {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 101;
 }
 
 /* --- the corny part (only when motion is allowed) --- */
@@ -1076,6 +1078,11 @@ button.day.heat-3:hover {
 /* ---------- paint ---------- */
 
 .paint {
+  /* no text selection, "Copy" bubble or blue tap highlight while drawing on phones */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   max-width: 560px;
   border: 2px solid var(--ink);
   border-radius: var(--radius);
@@ -1219,7 +1226,49 @@ button.day.heat-3:hover {
   overflow: hidden;
 }
 
+.zoom-controls {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+
+.zoom-btn {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.zoom-btn:disabled {
+  opacity: 0.35;
+}
+
+.zoom-reset {
+  font-size: 0.95rem;
+}
+
+.paint-hint {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1.5px solid var(--ink);
+  font-size: 0.88rem;
+  color: #5c5c5c;
+}
+
 .canvas-wrap canvas {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1513,4 +1562,98 @@ button.day.heat-3:hover {
 
 .schedule-note .textarea {
   min-height: 68px;
+}
+
+/* ---------- wishlist photos ---------- */
+
+.gift-photo {
+  margin-top: 20px;
+}
+
+.gift-photo-label {
+  display: block;
+  font-weight: 700;
+  font-size: 0.95rem;
+  margin-bottom: 8px;
+}
+
+.gift-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.gift-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.photo-pick {
+  min-height: 44px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.photo-pick:focus-within {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.wish-photo-link {
+  display: block;
+  margin: 4px 0 6px;
+}
+
+.wish-photo-link img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1.5px solid var(--text);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+/* ---------- food question ---------- */
+
+.food {
+  border: 0;
+  margin: 28px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.food legend {
+  font-weight: 700;
+  font-size: 1.1rem;
+  line-height: 1.4;
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.food-choice {
+  flex-wrap: wrap;
+}
+
+.food-choice .btn {
+  flex: 1 1 160px;
+  font-size: 1rem;
+}
+
+@media (max-width: 480px) {
+  .food-choice {
+    flex-direction: column;
+  }
+  .food-choice .btn {
+    flex: none;
+    width: 100%;
+  }
+}
+
+.notepad .btn-link {
+  color: var(--ink);
 }

@@ -1,5 +1,5 @@
 import { getStore } from "@/lib/server/store";
-import { err, readPortrait, readSubmission } from "@/lib/server/submission";
+import { err, readPhotos, readPortrait, readSubmission } from "@/lib/server/submission";
 import { isUuid } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,10 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const p = await readPortrait(form, reg);
     if (!p.ok) return p.res;
 
-    const ok = await store.editOwn(id, reg, p.portrait);
+    const ph = await readPhotos(form, reg);
+    if (!ph.ok) return ph.res;
+
+    const ok = await store.editOwn(id, reg, p.portrait, ph.photos);
     if (!ok) return err(404, "We couldn't find your registration from this device. Reach out to Gavin.");
     return Response.json({ ok: true, id });
   } catch (e) {

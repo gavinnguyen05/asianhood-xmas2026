@@ -5,7 +5,7 @@ import type { ParticipantRecord } from "@/lib/server/types";
 import { AdminData, api } from "./api";
 import WishlistEditor from "@/components/register/WishlistEditor";
 import { DraftItem, newId } from "@/lib/draft";
-import { LIMITS } from "@/lib/validation";
+import { FOOD_OPTIONS, LIMITS } from "@/lib/validation";
 
 type Props = { data: AdminData; token: string; reload: () => Promise<void> };
 
@@ -83,6 +83,13 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
 
       <p>
         {participants.length} registered, {santaCount} in the Secret Santa.
+        <br />
+        <span className="muted small">
+          Food:{" "}
+          {(Object.keys(FOOD_OPTIONS) as (keyof typeof FOOD_OPTIONS)[])
+            .map((k) => `${FOOD_OPTIONS[k]} ${participants.filter((p) => p.foodPreference === k).length}`)
+            .join(" · ")}
+        </span>
       </p>
 
       {error ? <div className="error-box">{error}</div> : null}
@@ -147,6 +154,12 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
                                   w.name
                                 )}
                                 {w.price !== null ? <span className="muted"> ${w.price.toFixed(2)}</span> : null}
+                                {w.photoPath && data.photoUrls?.[w.photoPath] ? (
+                                  <a className="wish-photo-link" href={data.photoUrls[w.photoPath]} target="_blank" rel="noopener noreferrer">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={data.photoUrls[w.photoPath]} alt={`Photo of ${w.name}`} />
+                                  </a>
+                                ) : null}
                               </li>
                             ))}
                           </ol>
@@ -159,6 +172,11 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
                     )}
                   </td>
                   <td data-label="Schedule / concerns" style={{ whiteSpace: "pre-wrap" }}>
+                    {p.foodPreference ? (
+                      <div>
+                        <strong>Food:</strong> {FOOD_OPTIONS[p.foodPreference]}
+                      </div>
+                    ) : null}
                     {p.availabilityNote ? (
                       <div>
                         <strong>Schedule:</strong> {p.availabilityNote}
@@ -169,7 +187,7 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
                         <strong>Concerns:</strong> {p.notes}
                       </div>
                     ) : null}
-                    {!p.availabilityNote && !p.notes ? <span className="muted">None</span> : null}
+                    {!p.foodPreference && !p.availabilityNote && !p.notes ? <span className="muted">None</span> : null}
                   </td>
                   <td data-label="Missing">
                     {flagsFor(p).map((f) => (
@@ -222,7 +240,13 @@ function EditForm({ p, token, onDone }: { p: ParticipantRecord; token: string; o
   const [name, setName] = useState(p.name);
   const [secretSanta, setSecretSanta] = useState(p.secretSanta);
   const [items, setItems] = useState<DraftItem[]>(
-    p.wishlist.map((w) => ({ id: newId(), name: w.name, url: w.url ?? "", price: w.price === null ? "" : String(w.price) })),
+    p.wishlist.map((w) => ({
+      id: newId(),
+      name: w.name,
+      url: w.url ?? "",
+      price: w.price === null ? "" : String(w.price),
+      photoPath: w.photoPath ?? null,
+    })),
   );
   const [availabilityNote, setAvailabilityNote] = useState(p.availabilityNote ?? "");
   const [notes, setNotes] = useState(p.notes ?? "");
@@ -241,7 +265,7 @@ function EditForm({ p, token, onDone }: { p: ParticipantRecord; token: string; o
           secretSanta,
           wishlist: items
             .filter((w) => w.name.trim() || w.url.trim() || w.price.trim())
-            .map((w) => ({ name: w.name, url: w.url.trim() || null, price: w.price.trim() || null })),
+            .map((w) => ({ name: w.name, url: w.url.trim() || null, price: w.price.trim() || null, photoPath: w.photoPath ?? null })),
           availabilityNote,
           notes,
         }),

@@ -19,8 +19,9 @@ import {
   saveMe,
 } from "@/lib/draft";
 import { exportPng, hasInk } from "@/lib/drawing";
+import { dataUrlToBlob } from "@/lib/photo";
 import { FIXED_TIME_LABEL } from "@/lib/days";
-import { LIMITS, normalizeUrl, parsePrice } from "@/lib/validation";
+import { FOOD_OPTIONS, isFoodPreference, LIMITS, normalizeUrl, parsePrice } from "@/lib/validation";
 
 type StepId = "name" | "availability" | "santa" | "wishlist" | "draw" | "info";
 
@@ -151,7 +152,10 @@ export default function RegisterForm() {
     if (stepId === "availability" && draft.availabilityNote.length > LIMITS.availabilityNote) {
       errs.push(`Schedule notes are too long (max ${LIMITS.availabilityNote} characters).`);
     }
-    if (stepId === "info" && draft.notes.length > LIMITS.notes) errs.push("That's too long.");
+    if (stepId === "info") {
+      if (!isFoodPreference(draft.foodPreference)) errs.push("Pick a food option.");
+      if (draft.notes.length > LIMITS.notes) errs.push("That's too long.");
+    }
     setErrors(errs);
     return errs.length === 0;
   };
@@ -173,22 +177,23 @@ export default function RegisterForm() {
 
     try {
       const santa = draft.secretSanta === true;
+      const gifts = santa ? draft.wishlist.filter((w) => w.name.trim()) : [];
       const payload = {
         idempotencyKey: draft.idempotencyKey,
         name: draft.name,
         availability: draft.availability,
         secretSanta: santa,
-        wishlist: santa
-          ? draft.wishlist
-              .filter((w) => w.name.trim())
-              .map((w) => ({ name: w.name, url: w.url.trim() || null, price: w.price.trim() || null }))
-          : [],
+        wishlist: gifts.map((w) => ({ name: w.name, url: w.url.trim() || null, price: w.price.trim() || null })),
         availabilityNote: draft.availabilityNote,
         notes: draft.notes,
+        foodPreference: draft.foodPreference,
       };
       const form = new FormData();
       form.append("data", JSON.stringify(payload));
       if (santa) form.append("portrait", await exportPng(draft.strokes), "portrait.png");
+      gifts.forEach((w, i) => {
+        if (w.photo) form.append(`photo-${i}`, dataUrlToBlob(w.photo), `gift-${i + 1}.jpg`);
+      });
 
       const res = draft.editingId
         ? await fetch(`/api/register/${draft.editingId}`, { method: "PUT", body: form })
@@ -295,6 +300,9 @@ export default function RegisterForm() {
 
       {stepId === "name" ? (
         <div className="field">
+          <p className="lead">
+            Make sure it is your <strong>REAL NAME</strong>.
+          </p>
           <label htmlFor="name">Your name</label>
           <input
             id="name"
@@ -398,6 +406,7 @@ export default function RegisterForm() {
             }}
             errors={itemErrors}
             minRows={REQUIRED_GIFTS}
+            photos
           />
         </div>
       ) : null}
@@ -408,6 +417,7 @@ export default function RegisterForm() {
           }} /> : null}
 
       {stepId === "info" ? (
+        <>
         <div className="field">
           <label htmlFor="notes">
             Anything you want us to know? <span className="optional">(optional)</span>
@@ -421,6 +431,26 @@ export default function RegisterForm() {
             onChange={(e) => set({ notes: e.target.value })}
           />
         </div>
+        <fieldset className="food">
+          <legend>Would you prefer potluck style, eat out beforehand, or none because you&apos;re broke?</legend>
+          <div className="choice food-choice" role="group">
+            {(Object.keys(FOOD_OPTIONS) as (keyof typeof FOOD_OPTIONS)[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="btn"
+                aria-pressed={draft.foodPreference === k}
+                onClick={() => {
+                  set({ foodPreference: k });
+                  setErrors([]);
+                }}
+              >
+                {FOOD_OPTIONS[k]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        </>
       ) : null}
       </div>
 

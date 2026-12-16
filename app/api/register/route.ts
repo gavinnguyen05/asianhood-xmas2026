@@ -1,5 +1,5 @@
 import { getStore } from "@/lib/server/store";
-import { err, readPortrait, readSubmission } from "@/lib/server/submission";
+import { err, readPhotos, readPortrait, readSubmission } from "@/lib/server/submission";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,10 @@ export async function POST(req: Request) {
     const p = await readPortrait(form, reg);
     if (!p.ok) return p.res;
 
-    const result = await store.register(reg, p.portrait);
+    const ph = await readPhotos(form, reg);
+    if (!ph.ok) return ph.res;
+
+    const result = await store.register(reg, p.portrait, ph.photos);
     return Response.json({ ok: true, id: result.id, duplicate: !result.created }, { status: result.created ? 201 : 200 });
   } catch (e) {
     console.error("[register]", e);

@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { PORTRAIT_BUCKET, serviceRoleKey, supabaseUrl } from "./env";
-import type { ParticipantEdit, ParticipantRecord, Settings, Store } from "./types";
+import { PHOTO_BUCKET, PORTRAIT_BUCKET, serviceRoleKey, supabaseUrl } from "./env";
+import type { ParticipantEdit, ParticipantRecord, Photos, Settings, Store } from "./types";
 import type { Registration, WishlistItem } from "../validation";
 
 let client: SupabaseClient | null = null;
@@ -56,8 +56,43 @@ const SETTINGS_COLS =
   "registration_open, final_date, final_time, final_location, final_instructions, published";
 
 function wishlistJson(items: WishlistItem[]) {
-  return items.map((w) => ({ name: w.name, url: w.url, price: w.price }));
+  return items.map((w) => ({ name: w.name, url: w.url, price: w.price, photo_path: w.photoPath ?? null }));
 }
+
+/** Uploads each photo under "<id>/<random>.jpg" and records the path on its item. Returns the new paths. */
+async function uploadPhotos(id: string, wishlist: WishlistItem[], photos: Photos): Promise<string[]> {
+  const bucket = adminClient().storage.from(PHOTO_BUCKET);
+  const done: string[] = [];
+  for (const [i, bytes] of photos) {
+    if (!wishlist[i]) continue;
+    const path = `${id}/${crypto.randomUUID()}.jpg`;
+    const { error } = await bucket.upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+    if (error) {
+      if (done.length) await bucket.remove(done);
+      fail("upload wishlist photo", error);
+    }
+    wishlist[i].photoPath = path;
+    done.push(path);
+  }
+  return done;
+}
+
+/** Deletes this participant's photos that no wishlist item points to any more. */
+async function prunePhotos(id: string, keep: Set<string>) {
+  const bucket = adminClient().storage.from(PHOTO_BUCKET);
+  const { data, error } = await bucket.list(id, { limit: 100 });
+  if (error) {
+    console.error("[supabase] list wishlist photos", error);
+    return;
+  }
+  const stale = (data ?? []).map((f) => `${id}/${f.name}`).filter((p) => !keep.has(p));
+  if (stale.length) {
+    const r = await bucket.remove(stale);
+    if (r.error) console.error("[supabase] remove wishlist photos", r.error);
+  }
+}
+
+const keptPaths = (items: WishlistItem[]) => new Set(items.map((w) => w.photoPath).filter((p): p is string => !!p));
 
 async function allAvailability() {
   const db = adminClient();
@@ -106,10 +141,11 @@ export const supabaseStore: Store = {
     return data?.id ?? null;
   },
 
-  async register(reg: Registration, portrait: Uint8Array | null) {
+  async register(reg: Registration, portrait: Uint8Array | null, photos: Photos) {
     const db = adminClient();
     const id = crypto.randomUUID();
     let path: string | null = null;
+    const photoPaths = await uploadPhotos(id, reg.wishlist, photos);
 
     if (portrait) {
       path = `${id}.png`;
@@ -126,6 +162,7 @@ export const supabaseStore: Store = {
       p_secret_santa: reg.secretSanta,
       p_availability_note: reg.availabilityNote,
       p_notes: reg.notes,
+      p_food_preference: reg.foodPreference,
       p_portrait_path: path,
       p_availability: reg.availability,
       p_wishlist: wishlistJson(reg.wishlist),
@@ -134,11 +171,13 @@ export const supabaseStore: Store = {
     const row = Array.isArray(data) ? data[0] : data;
     if (error || !row) {
       if (path) await db.storage.from(PORTRAIT_BUCKET).remove([path]);
+      if (photoPaths.length) await db.storage.from(PHOTO_BUCKET).remove(photoPaths);
       fail("save registration", error ?? "no row returned");
     }
-    if (!row.out_created && path) {
-      // Same submission arrived twice at once; the other one won. Drop our copy.
-      await db.storage.from(PORTRAIT_BUCKET).remove([path]);
+    if (!row.out_created) {
+      // Same submission arrived twice at once; the other one won. Drop our copies.
+      if (path) await db.storage.from(PORTRAIT_BUCKET).remove([path]);
+      if (photoPaths.length) await db.storage.from(PHOTO_BUCKET).remove(photoPaths);
     }
     return { id: row.out_id as string, created: Boolean(row.out_created) };
   },
@@ -148,9 +187,9 @@ export const supabaseStore: Store = {
     const [p, w, a] = await Promise.all([
       db
         .from("participants")
-        .select("id, name, secret_santa, availability_note, notes, portrait_path, created_at")
+        .select("id, name, secret_santa, availability_note, notes, food_preference, portrait_path, created_at")
         .order("created_at", { ascending: true }),
-      db.from("wishlist_items").select("participant_id, position, name, url, price").order("position"),
+      db.from("wishlist_items").select("participant_id, position, name, url, price, photo_path").order("position"),
       allAvailability(),
     ]);
     if (p.error) fail("list participants", p.error);
@@ -159,7 +198,7 @@ export const supabaseStore: Store = {
     const wish = new Map<string, WishlistItem[]>();
     for (const r of w.data ?? []) {
       const list = wish.get(r.participant_id) ?? [];
-      list.push({ name: r.name, url: r.url, price: r.price === null ? null : Number(r.price) });
+      list.push({ name: r.name, url: r.url, price: r.price === null ? null : Number(r.price), photoPath: r.photo_path ?? null });
       wish.set(r.participant_id, list);
     }
     const avail = new Map<string, string[]>();
@@ -175,6 +214,7 @@ export const supabaseStore: Store = {
         secretSanta: r.secret_santa,
         availabilityNote: r.availability_note,
         notes: r.notes,
+        foodPreference: r.food_preference ?? null,
         hasPortrait: Boolean(r.portrait_path),
         createdAt: r.created_at,
         wishlist: wish.get(r.id) ?? [],
@@ -192,9 +232,12 @@ export const supabaseStore: Store = {
     return (data ?? []).map((r) => r.name as string);
   },
 
-  async editOwn(id: string, reg: Registration, portrait: Uint8Array | null) {
+  async editOwn(id: string, reg: Registration, portrait: Uint8Array | null, photos: Photos) {
     const db = adminClient();
     const path = `${id}.png`;
+    // their answers arrive with every photo again, so the new set replaces the old one
+    for (const w of reg.wishlist) w.photoPath = null;
+    const photoPaths = await uploadPhotos(id, reg.wishlist, photos);
     // Callers check the edit key before this, so we never overwrite someone
     // else's drawing; the RPC checks it again inside the transaction.
     if (reg.secretSanta && portrait) {
@@ -210,12 +253,17 @@ export const supabaseStore: Store = {
       p_secret_santa: reg.secretSanta,
       p_availability_note: reg.availabilityNote,
       p_notes: reg.notes,
+      p_food_preference: reg.foodPreference,
       p_portrait_path: reg.secretSanta ? path : null,
       p_availability: reg.availability,
       p_wishlist: wishlistJson(reg.wishlist),
     });
-    if (error) fail("edit registration", error);
-    if (!data) return false;
+    if (error || !data) {
+      if (photoPaths.length) await db.storage.from(PHOTO_BUCKET).remove(photoPaths);
+      if (error) fail("edit registration", error);
+      return false;
+    }
+    await prunePhotos(id, keptPaths(reg.wishlist));
     if (!reg.secretSanta) {
       const r = await db.storage.from(PORTRAIT_BUCKET).remove([path]);
       if (r.error) console.error("[supabase] remove portrait", r.error);
@@ -233,6 +281,7 @@ export const supabaseStore: Store = {
       p_wishlist: wishlistJson(edit.wishlist),
     });
     if (error) fail("update participant", error);
+    if (data) await prunePhotos(id, keptPaths(edit.wishlist));
     return Boolean(data);
   },
 
@@ -246,7 +295,17 @@ export const supabaseStore: Store = {
       const r = await db.storage.from(PORTRAIT_BUCKET).remove([path]);
       if (r.error) console.error("[supabase] remove portrait", r.error);
     }
+    await prunePhotos(id, new Set());
     return true;
+  },
+
+  async photoUrls(paths) {
+    if (!paths.length) return {};
+    const { data, error } = await adminClient().storage.from(PHOTO_BUCKET).createSignedUrls(paths, 60 * 60);
+    if (error) fail("sign photo urls", error);
+    const out: Record<string, string> = {};
+    for (const r of data ?? []) if (r.path && r.signedUrl) out[r.path] = r.signedUrl;
+    return out;
   },
 
   async portraitUrl(id) {

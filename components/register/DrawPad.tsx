@@ -20,6 +20,16 @@ type Props = {
   onChange: (s: Stroke[]) => void;
 };
 
+/** Zoomed view: scale s (1 = whole canvas) and the top-left corner (x, y) of the visible window, in 0..1 units. */
+type View = { s: number; x: number; y: number };
+const MAX_ZOOM = 4;
+
+function clampView(v: View): View {
+  const s = Math.min(MAX_ZOOM, Math.max(1, v.s));
+  const max = 1 - 1 / s;
+  return { s, x: Math.min(max, Math.max(0, v.x)), y: Math.min(max, Math.max(0, v.y)) };
+}
+
 export default function DrawPad({ strokes, onChange }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -34,6 +44,17 @@ export default function DrawPad({ strokes, onChange }: Props) {
   const [thickness, setThickness] = useState(6);
   const [cssWidth, setCssWidth] = useState(REFERENCE_WIDTH);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [touch, setTouch] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const viewRef = useRef<View>({ s: 1, x: 0, y: 0 });
+  // touch fingers currently down, for pinch-zoom (two fingers zoom and move, one draws)
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; s0: number; cx: number; cy: number } | null>(null);
+  const ignoreUntilLifted = useRef(false);
+
+  useEffect(() => {
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
 
   /** Re-render committed strokes into the cache, then paint. */
   const rebuild = useCallback(() => {
@@ -45,8 +66,11 @@ export default function DrawPad({ strokes, onChange }: Props) {
     cache.width = px;
     cache.height = px;
     const cctx = cache.getContext("2d")!;
+    cctx.setTransform(1, 0, 0, 1, 0, 0);
     cctx.clearRect(0, 0, px, px);
+    applyView(cctx, px);
     drawAll(cctx, strokesRef.current, px);
+    cctx.setTransform(1, 0, 0, 1, 0, 0);
     paint();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -59,8 +83,34 @@ export default function DrawPad({ strokes, onChange }: Props) {
     const ctx = canvas.getContext("2d")!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(cache, 0, 0);
-    if (current.current) drawStroke(ctx, current.current.stroke, canvas.width);
+    if (current.current) {
+      applyView(ctx, canvas.width);
+      drawStroke(ctx, current.current.stroke, canvas.width);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
   }, []);
+
+  /** Draw in 0..1 canvas units through the current zoom (strokes stay sharp, not stretched pixels). */
+  function applyView(ctx: CanvasRenderingContext2D, px: number) {
+    const v = viewRef.current;
+    ctx.setTransform(v.s, 0, 0, v.s, -v.x * v.s * px, -v.y * v.s * px);
+  }
+
+  const setView = (v: View) => {
+    viewRef.current = clampView(v);
+    setZoom(viewRef.current.s);
+    rebuild();
+  };
+
+  /** Zoom by a factor around a point given as a fraction of the visible canvas (default: centre). */
+  const zoomBy = (factor: number, fx = 0.5, fy = 0.5) => {
+    const v = viewRef.current;
+    const s = Math.min(MAX_ZOOM, Math.max(1, v.s * factor));
+    // keep the content under (fx, fy) in place
+    const cx = v.x + fx / v.s;
+    const cy = v.y + fy / v.s;
+    setView({ s, x: cx - fx / s, y: cy - fy / s });
+  };
 
   // Size the canvas to its box at device resolution; redraw on resize/rotation.
   useEffect(() => {
@@ -87,9 +137,30 @@ export default function DrawPad({ strokes, onChange }: Props) {
     rebuild();
   }, [strokes, rebuild]);
 
-  const toNorm = (e: { clientX: number; clientY: number }) => {
+  /** Screen position -> fraction of the visible canvas box. */
+  const toFrac = (e: { clientX: number; clientY: number }) => {
     const r = canvasRef.current!.getBoundingClientRect();
-    return [round4(clamp01((e.clientX - r.left) / r.width)), round4(clamp01((e.clientY - r.top) / r.height))];
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+
+  /** Screen position -> drawing coordinates (0..1 of the whole picture), accounting for zoom. */
+  const toNorm = (e: { clientX: number; clientY: number }) => {
+    const [fx, fy] = toFrac(e);
+    const v = viewRef.current;
+    return [round4(clamp01(v.x + fx / v.s)), round4(clamp01(v.y + fy / v.s))];
+  };
+
+  const startPinch = () => {
+    const [a, b] = [...fingers.current.values()];
+    const v = viewRef.current;
+    const [fx, fy] = toFrac({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+    pinch.current = {
+      d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      s0: v.s,
+      // the picture point under the fingers' midpoint stays under it
+      cx: v.x + fx / v.s,
+      cy: v.y + fy / v.s,
+    };
   };
 
   const schedule = () => {
@@ -101,11 +172,28 @@ export default function DrawPad({ strokes, onChange }: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "touch") {
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.current.size >= 2) {
+        // second finger: this is a pinch, not a stroke. Drop the stroke the first finger started.
+        e.preventDefault();
+        current.current = null;
+        ignoreUntilLifted.current = true;
+        startPinch();
+        schedule();
+        return;
+      }
+      if (ignoreUntilLifted.current) return;
+    }
     if (current.current || !e.isPrimary) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (strokesRef.current.length >= MAX_STROKES) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer already gone; the stroke still ends on pointerup */
+    }
     setConfirmClear(false);
     current.current = {
       id: e.pointerId,
@@ -115,6 +203,17 @@ export default function DrawPad({ strokes, onChange }: Props) {
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "touch" && fingers.current.has(e.pointerId)) {
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const p = pinch.current;
+      if (p && fingers.current.size >= 2) {
+        const [a, b] = [...fingers.current.values()];
+        const s = Math.min(MAX_ZOOM, Math.max(1, (p.s0 * Math.hypot(a.x - b.x, a.y - b.y)) / p.d0));
+        const [fx, fy] = toFrac({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+        setView({ s, x: p.cx - fx / s, y: p.cy - fy / s });
+        return;
+      }
+    }
     const cur = current.current;
     if (!cur || cur.id !== e.pointerId) return;
     const events = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
@@ -131,6 +230,11 @@ export default function DrawPad({ strokes, onChange }: Props) {
   };
 
   const end = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === "touch") {
+      fingers.current.delete(e.pointerId);
+      if (fingers.current.size < 2) pinch.current = null;
+      if (fingers.current.size === 0) ignoreUntilLifted.current = false;
+    }
     const cur = current.current;
     if (!cur || cur.id !== e.pointerId) return;
     current.current = null;
@@ -219,6 +323,21 @@ export default function DrawPad({ strokes, onChange }: Props) {
       </div>
 
       <div className="canvas-wrap" ref={wrapRef}>
+        {touch ? (
+          <div className="zoom-controls">
+            <button type="button" className="zoom-btn" onClick={() => zoomBy(1 / 1.5)} disabled={zoom <= 1} aria-label="Zoom out">
+              −
+            </button>
+            {zoom > 1 ? (
+              <button type="button" className="zoom-btn zoom-reset" onClick={() => setView({ s: 1, x: 0, y: 0 })}>
+                {Math.round(zoom * 10) / 10}x
+              </button>
+            ) : null}
+            <button type="button" className="zoom-btn" onClick={() => zoomBy(1.5)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">
+              +
+            </button>
+          </div>
+        ) : null}
         <canvas
           ref={canvasRef}
           aria-label="Drawing canvas"
@@ -229,8 +348,10 @@ export default function DrawPad({ strokes, onChange }: Props) {
           onPointerUp={end}
           onPointerCancel={end}
           onLostPointerCapture={end}
+          onContextMenu={(e) => e.preventDefault()}
         />
       </div>
+      {touch ? <p className="paint-hint">Pinch with two fingers to zoom and move around.</p> : null}
     </div>
   );
 }

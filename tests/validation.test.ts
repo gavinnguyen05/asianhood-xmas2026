@@ -3,8 +3,11 @@ import {
   normalizeUrl,
   parsePrice,
   validateEventDetails,
+  LIMITS,
+  validateJpeg,
   validatePng,
   validateRegistration,
+  validateWishlist,
 } from "@/lib/validation";
 
 const base = {
@@ -15,6 +18,7 @@ const base = {
   wishlist: [{ name: "Socks", url: "example.com/socks", price: "12.5" }, { name: "Mug" }, { name: "Book", price: 10 }],
   availabilityNote: "",
   notes: null,
+  foodPreference: "potluck",
 };
 
 describe("urls", () => {
@@ -66,7 +70,7 @@ describe("registration", () => {
     if (!r.ok) return;
     expect(r.value.name).toBe("Sam");
     expect(r.value.availability).toEqual(["2026-12-19", "2026-12-20"]);
-    expect(r.value.wishlist[0]).toEqual({ name: "Socks", url: "https://example.com/socks", price: 12.5 });
+    expect(r.value.wishlist[0]).toEqual({ name: "Socks", url: "https://example.com/socks", price: 12.5, photoPath: null });
     expect(r.value.wishlist).toHaveLength(3);
     expect(r.value.availabilityNote).toBeNull();
   });
@@ -88,9 +92,10 @@ describe("registration", () => {
     const r = validateRegistration({ ...base, wishlist: [{ name: "x", url: "javascript:alert(1)" }] });
     expect(r.ok).toBe(false);
   });
-  it("caps the wishlist at 5", () => {
-    const six = Array.from({ length: 6 }, (_, i) => ({ name: `i${i}` }));
-    expect(validateRegistration({ ...base, wishlist: six }).ok).toBe(false);
+  it("allows up to 50 wishlist items", () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `i${i}` }));
+    expect(validateRegistration({ ...base, wishlist: list(50) }).ok).toBe(true);
+    expect(validateRegistration({ ...base, wishlist: list(51) }).ok).toBe(false);
   });
   it("needs at least 3 wishlist items in the Secret Santa", () => {
     expect(validateRegistration({ ...base, wishlist: [] }).ok).toBe(false);
@@ -137,5 +142,43 @@ describe("settings", () => {
     expect(validateEventDetails({ published: true }).ok).toBe(false);
     expect(validateEventDetails({ finalDate: "2026-12-27", location: "Ann's", published: true }).ok).toBe(true);
     expect(validateEventDetails({ finalDate: "nope", published: false }).ok).toBe(false);
+  });
+});
+
+describe("food preference", () => {
+  it("is required and must be one of the options", () => {
+    expect(validateRegistration({ ...base, foodPreference: undefined }).ok).toBe(false);
+    expect(validateRegistration({ ...base, foodPreference: "pizza" }).ok).toBe(false);
+    expect(validateRegistration({ ...base, foodPreference: "__proto__" }).ok).toBe(false);
+    for (const f of ["potluck", "eat_out", "none"]) {
+      const r = validateRegistration({ ...base, foodPreference: f });
+      expect(r.ok && r.value.foodPreference).toBe(f);
+    }
+  });
+});
+
+describe("wishlist photos", () => {
+  const jpeg = (w: number, h: number) => {
+    const b = new Uint8Array(200);
+    b.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]); // SOI + APP0 (16 bytes)
+    const sof = 2 + 2 + 16;
+    b.set([0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255], sof);
+    return b;
+  };
+  it("accepts a JPEG and reads its size", () => {
+    const r = validateJpeg(jpeg(800, 600));
+    expect(r.ok && r.value).toEqual({ width: 800, height: 600 });
+  });
+  it("rejects non-JPEGs, odd sizes and big files", () => {
+    expect(validateJpeg(new Uint8Array(200)).ok).toBe(false);
+    expect(validateJpeg(jpeg(5000, 600)).ok).toBe(false);
+    expect(validateJpeg(new Uint8Array(LIMITS.photoBytes + 1)).ok).toBe(false);
+  });
+  it("only keeps well-formed photo paths, and never from registrations", () => {
+    const errs: string[] = [];
+    const ok = "0b8f7c1e-3c55-4b0a-9a3e-2f0b6a1f9c11/1b8f7c1e-3c55-4b0a-9a3e-2f0b6a1f9c11.jpg";
+    expect(validateWishlist([{ name: "A", photoPath: ok }], errs)[0].photoPath).toBe(ok);
+    validateWishlist([{ name: "A", photoPath: "../other/x.jpg" }], errs);
+    expect(errs.length).toBe(1);
   });
 });

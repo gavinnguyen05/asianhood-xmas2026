@@ -28,3 +28,4 @@ export function organizerEmails(): string[] {
 }
 
 export const PORTRAIT_BUCKET = "portraits";
+export const PHOTO_BUCKET = "wishlist-photos";

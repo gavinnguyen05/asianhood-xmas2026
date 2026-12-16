@@ -127,17 +127,6 @@ export default function Intro() {
         <Star className="intro-sparkle s3" size={30} />
         <Star className="intro-sparkle s4" size={24} />
       </div>
-      <button
-        type="button"
-        className="btn btn-small intro-skip"
-        onClick={(e) => {
-          e.stopPropagation();
-          finish(false);
-        }}
-        autoFocus
-      >
-        Skip
-      </button>
     </div>
   );
 }

@@ -2,7 +2,13 @@
 
 import type { ParticipantRecord, Settings } from "@/lib/server/types";
 
-export type AdminData = { email: string; settings: Settings; participants: ParticipantRecord[] };
+export type AdminData = {
+  email: string;
+  settings: Settings;
+  participants: ParticipantRecord[];
+  /** Signed links to wishlist photos (valid about an hour), by storage path. */
+  photoUrls: Record<string, string>;
+};
 
 export class ApiError extends Error {
   constructor(
