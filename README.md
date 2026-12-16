@@ -3,7 +3,7 @@
 Registration site for Friendsmas 2026 (Phase 1). Next.js (App Router, TypeScript) on Vercel, Supabase for Postgres, Storage and organizer login.
 
 - `/` invitation: date (or "Date TBD"), time and location once published, Register button while registration is open.
-- `/register` the multi-step form: name, which days you're free (evenings, after 7:00 PM) plus optional schedule notes, Secret Santa yes/no, wishlist (at least 3 items, up to 50, $20 budget, each with an optional photo; all photos together are capped at about 1.4 MB so the upload fits Vercel's 4.5 MB limit), "Draw yourself", any concerns plus the food question (potluck, eat out beforehand, or none). The unfinished draft lives in `localStorage`; nothing is saved on the server until Submit succeeds.
+- `/register` the multi-step form: name, which days you're free (evenings, after 7:00 PM) plus optional schedule notes, Secret Santa yes/no, wishlist (at least 3 items, up to 50, $20 budget, each with an optional photo; all photos together are capped at about 1.4 MB so the upload fits Vercel's 4.5 MB limit), "Draw yourself", the last step: favorite food, potluck / eat out beforehand / none (both required), then optional concerns. The unfinished draft lives in `localStorage`; nothing is saved on the server until Submit succeeds.
 - After submitting, the page shows who's coming so far (names only) and an **Edit response** button. Both work only from the browser that registered: it keeps the participant id and a random key (the submission's idempotency key) in `localStorage`, and the server checks that key before showing names (`POST /api/attendees`) or saving changes (`PUT /api/register/[id]`). Edits are refused once registration is closed.
 - `/admin` the organizer dashboard: participants (edit, delete, open/close registration, drawings on demand), heatmap of days, event details.
 
@@ -48,15 +48,16 @@ All times are Pacific (America/Los_Angeles) wall-clock times, stored as `date` +
 
 ## 2. Run the migrations
 
-There are three files; run them in order:
+There are four files; run them in order:
 
 1. `supabase/migrations/20261215000000_friendsmas_init.sql`
 2. `supabase/migrations/20261216000000_photos_and_food.sql`
 3. `supabase/migrations/20261217000000_more_gifts.sql`
+4. `supabase/migrations/20261218000000_favorite_food.sql`
 
 Pick one way:
 
-**SQL editor (easiest).** In the dashboard open **SQL Editor → New query**, paste the whole of the first file and click **Run**, then do the same with the second and third files. All are safe to run again.
+**SQL editor (easiest).** In the dashboard open **SQL Editor → New query**, paste the whole of the first file and click **Run**, then do the same with each of the others, in order. All are safe to run again.
 
 **Supabase CLI.**
 

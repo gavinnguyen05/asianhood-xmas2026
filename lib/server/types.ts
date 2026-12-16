@@ -12,6 +12,7 @@ export type ParticipantRecord = {
   availabilityNote: string | null;
   notes: string | null;
   foodPreference: FoodPreference | null;
+  favoriteFood: string | null;
   hasPortrait: boolean;
   createdAt: string;
   wishlist: WishlistItem[];

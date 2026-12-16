@@ -19,6 +19,7 @@ const base = {
   availabilityNote: "",
   notes: null,
   foodPreference: "potluck",
+  favoriteFood: "Pho",
 };
 
 describe("urls", () => {
@@ -180,5 +181,15 @@ describe("wishlist photos", () => {
     expect(validateWishlist([{ name: "A", photoPath: ok }], errs)[0].photoPath).toBe(ok);
     validateWishlist([{ name: "A", photoPath: "../other/x.jpg" }], errs);
     expect(errs.length).toBe(1);
+  });
+});
+
+describe("favorite food", () => {
+  it("is required and trimmed", () => {
+    expect(validateRegistration({ ...base, favoriteFood: "" }).ok).toBe(false);
+    expect(validateRegistration({ ...base, favoriteFood: "   " }).ok).toBe(false);
+    expect(validateRegistration({ ...base, favoriteFood: "x".repeat(121) }).ok).toBe(false);
+    const r = validateRegistration({ ...base, favoriteFood: "  Pho  " });
+    expect(r.ok && r.value.favoriteFood).toBe("Pho");
   });
 });

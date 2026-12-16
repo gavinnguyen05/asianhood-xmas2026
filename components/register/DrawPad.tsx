@@ -173,6 +173,19 @@ export default function DrawPad({ strokes, onChange }: Props) {
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "touch") {
+      if (e.isPrimary) {
+        // First finger of a new touch: no other fingers are down, whatever we
+        // remembered (a finger whose lift we never heard about) is stale.
+        fingers.current.clear();
+        pinch.current = null;
+        ignoreUntilLifted.current = false;
+      }
+      try {
+        // keep hearing about this finger even if it slides off the canvas
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* already gone */
+      }
       fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.current.size >= 2) {
         // second finger: this is a pinch, not a stroke. Drop the stroke the first finger started.

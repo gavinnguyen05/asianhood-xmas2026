@@ -96,6 +96,7 @@ export const mockStore: Store = {
       availabilityNote: reg.availabilityNote,
       notes: reg.notes,
       foodPreference: reg.foodPreference,
+      favoriteFood: reg.favoriteFood,
       portraitPath,
       createdAt: new Date().toISOString(),
       wishlist: reg.wishlist,
@@ -108,6 +109,7 @@ export const mockStore: Store = {
     return load().participants.map(({ idempotencyKey: _k, portraitPath, ...p }) => ({
       ...p,
       foodPreference: p.foodPreference ?? null,
+      favoriteFood: p.favoriteFood ?? null,
       hasPortrait: !!portraitPath,
     }));
   },
@@ -137,6 +139,7 @@ export const mockStore: Store = {
       availabilityNote: reg.availabilityNote,
       notes: reg.notes,
       foodPreference: reg.foodPreference,
+      favoriteFood: reg.favoriteFood,
       wishlist: reg.wishlist,
       availability: reg.availability,
     });

@@ -163,6 +163,7 @@ export const supabaseStore: Store = {
       p_availability_note: reg.availabilityNote,
       p_notes: reg.notes,
       p_food_preference: reg.foodPreference,
+      p_favorite_food: reg.favoriteFood,
       p_portrait_path: path,
       p_availability: reg.availability,
       p_wishlist: wishlistJson(reg.wishlist),
@@ -187,7 +188,7 @@ export const supabaseStore: Store = {
     const [p, w, a] = await Promise.all([
       db
         .from("participants")
-        .select("id, name, secret_santa, availability_note, notes, food_preference, portrait_path, created_at")
+        .select("id, name, secret_santa, availability_note, notes, food_preference, favorite_food, portrait_path, created_at")
         .order("created_at", { ascending: true }),
       db.from("wishlist_items").select("participant_id, position, name, url, price, photo_path").order("position"),
       allAvailability(),
@@ -215,6 +216,7 @@ export const supabaseStore: Store = {
         availabilityNote: r.availability_note,
         notes: r.notes,
         foodPreference: r.food_preference ?? null,
+        favoriteFood: r.favorite_food ?? null,
         hasPortrait: Boolean(r.portrait_path),
         createdAt: r.created_at,
         wishlist: wish.get(r.id) ?? [],
@@ -254,6 +256,7 @@ export const supabaseStore: Store = {
       p_availability_note: reg.availabilityNote,
       p_notes: reg.notes,
       p_food_preference: reg.foodPreference,
+      p_favorite_food: reg.favoriteFood,
       p_portrait_path: reg.secretSanta ? path : null,
       p_availability: reg.availability,
       p_wishlist: wishlistJson(reg.wishlist),

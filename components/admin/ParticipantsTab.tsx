@@ -172,6 +172,11 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
                     )}
                   </td>
                   <td data-label="Schedule / concerns" style={{ whiteSpace: "pre-wrap" }}>
+                    {p.favoriteFood ? (
+                      <div>
+                        <strong>Favorite food:</strong> {p.favoriteFood}
+                      </div>
+                    ) : null}
                     {p.foodPreference ? (
                       <div>
                         <strong>Food:</strong> {FOOD_OPTIONS[p.foodPreference]}
@@ -187,7 +192,7 @@ export default function ParticipantsTab({ data, token, reload }: Props) {
                         <strong>Concerns:</strong> {p.notes}
                       </div>
                     ) : null}
-                    {!p.foodPreference && !p.availabilityNote && !p.notes ? <span className="muted">None</span> : null}
+                    {!p.favoriteFood && !p.foodPreference && !p.availabilityNote && !p.notes ? <span className="muted">None</span> : null}
                   </td>
                   <td data-label="Missing">
                     {flagsFor(p).map((f) => (

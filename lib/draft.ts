@@ -40,6 +40,7 @@ export type Draft = {
   availabilityNote: string;
   notes: string;
   foodPreference: string | null;
+  favoriteFood: string;
   strokes: Stroke[];
   /** Set right before submitting; if the page reloads mid-submit we know to offer a retry. */
   submitting: boolean;
@@ -70,6 +71,7 @@ export function emptyDraft(): Draft {
     availabilityNote: "",
     notes: "",
     foodPreference: null,
+    favoriteFood: "",
     strokes: [],
     submitting: false,
     editingId: null,
@@ -137,6 +139,7 @@ function sanitizeDraft(raw: unknown): Draft {
       availabilityNote: str(d.availabilityNote, 1000),
       notes: str(d.notes, 2000),
       foodPreference: typeof d.foodPreference === "string" ? d.foodPreference : null,
+      favoriteFood: str(d.favoriteFood, 200),
       strokes: sanitizeStrokes(d.strokes),
       submitting: d.submitting === true,
       editingId: typeof d.editingId === "string" ? d.editingId : null,

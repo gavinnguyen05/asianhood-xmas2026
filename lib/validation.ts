@@ -5,6 +5,7 @@ export const LIMITS = {
   name: 80,
   availabilityNote: 500,
   notes: 1000,
+  favoriteFood: 120,
   wishlistItems: 50, // effectively unlimited; just stops absurd submissions
   minWishlistItems: 3,
   itemName: 120,
@@ -48,6 +49,7 @@ export type Registration = {
   availabilityNote: string | null;
   notes: string | null;
   foodPreference: FoodPreference;
+  favoriteFood: string;
 };
 
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: string[] };
@@ -206,6 +208,8 @@ export function validateRegistration(input: unknown): Result<Registration> {
   const availabilityNote = cleanText(b.availabilityNote, LIMITS.availabilityNote, "Schedule note", errors);
   const notes = cleanText(b.notes, LIMITS.notes, "Concerns", errors);
   if (!isFoodPreference(b.foodPreference)) errors.push("Pick a food option.");
+  const favoriteFood = cleanText(b.favoriteFood, LIMITS.favoriteFood, "Favorite food", errors);
+  if (!favoriteFood && !errors.some((e) => e.startsWith("Favorite food"))) errors.push("Favorite food is required.");
 
   if (errors.length) return { ok: false, errors };
   return {
@@ -219,6 +223,7 @@ export function validateRegistration(input: unknown): Result<Registration> {
       availabilityNote,
       notes,
       foodPreference: b.foodPreference as FoodPreference,
+      favoriteFood: favoriteFood!,
     },
   };
 }

@@ -153,7 +153,9 @@ export default function RegisterForm() {
       errs.push(`Schedule notes are too long (max ${LIMITS.availabilityNote} characters).`);
     }
     if (stepId === "info") {
-      if (!isFoodPreference(draft.foodPreference)) errs.push("Pick a food option.");
+      if (!draft.favoriteFood.trim()) errs.push("Tell us your favorite food.");
+      else if (draft.favoriteFood.length > LIMITS.favoriteFood) errs.push("Favorite food is too long.");
+      if (!isFoodPreference(draft.foodPreference)) errs.push("Pick potluck, eat out, or none.");
       if (draft.notes.length > LIMITS.notes) errs.push("That's too long.");
     }
     setErrors(errs);
@@ -187,6 +189,7 @@ export default function RegisterForm() {
         availabilityNote: draft.availabilityNote,
         notes: draft.notes,
         foodPreference: draft.foodPreference,
+        favoriteFood: draft.favoriteFood,
       };
       const form = new FormData();
       form.append("data", JSON.stringify(payload));
@@ -419,20 +422,26 @@ export default function RegisterForm() {
       {stepId === "info" ? (
         <>
         <div className="field">
-          <label htmlFor="notes">
-            Anything you want us to know? <span className="optional">(optional)</span>
+          <label htmlFor="favorite-food">
+            What&apos;s your favorite food? <span className="req" aria-hidden="true">*</span>
+            <span className="sr-only">(required)</span>
           </label>
-          <textarea
-            id="notes"
-            className="textarea"
-            rows={4}
-            maxLength={LIMITS.notes}
-            value={draft.notes}
-            onChange={(e) => set({ notes: e.target.value })}
+          <input
+            id="favorite-food"
+            className="input"
+            required
+            aria-required="true"
+            maxLength={LIMITS.favoriteFood}
+            value={draft.favoriteFood}
+            onChange={(e) => set({ favoriteFood: e.target.value })}
           />
         </div>
         <fieldset className="food">
-          <legend>Would you prefer potluck style, eat out beforehand, or none because you&apos;re broke?</legend>
+          <legend>
+            Would you prefer potluck style, eat out beforehand, or none because you&apos;re broke?{" "}
+            <span className="req" aria-hidden="true">*</span>
+            <span className="sr-only">(required)</span>
+          </legend>
           <div className="choice food-choice" role="group">
             {(Object.keys(FOOD_OPTIONS) as (keyof typeof FOOD_OPTIONS)[]).map((k) => (
               <button
@@ -450,6 +459,19 @@ export default function RegisterForm() {
             ))}
           </div>
         </fieldset>
+        <div className="field">
+          <label htmlFor="notes">
+            Anything you want us to know? <span className="optional">(optional)</span>
+          </label>
+          <textarea
+            id="notes"
+            className="textarea"
+            rows={4}
+            maxLength={LIMITS.notes}
+            value={draft.notes}
+            onChange={(e) => set({ notes: e.target.value })}
+          />
+        </div>
         </>
       ) : null}
       </div>
